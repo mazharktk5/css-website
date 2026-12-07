@@ -6,7 +6,6 @@ export default async function sitemap() {
     '/about',
     '/events',
     '/gallery',
-    '/blog',
     '/alumni',
     '/contact',
     '/certificates',

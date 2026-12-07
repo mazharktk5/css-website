@@ -23,7 +23,6 @@ export default function Footer() {
                 { name: "Alumni", href: "/alumni" },
                 { name: "Watch", href: "/videos" },
                 { name: "Contact", href: "/contact" },
-                { name: "Blog", href: "/blog" },
                 { name: "Certificates", href: "/certificates" },
             ],
         },
