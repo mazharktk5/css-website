@@ -72,28 +72,26 @@ export default function Navbar() {
                     <div className="max-w-7xl mx-auto px-6 flex items-center justify-between gap-6">
 
                         {/* LOGO SECTION */}
-                        <div className="lg:flex-1 flex items-center">
-                            <Link href="/" className="flex items-center gap-2 group shrink-0">
-                                <div className="relative w-11 h-11 transition-transform duration-300 group-hover:scale-105">
-                                    <Image
-                                        src={logo}
-                                        alt="CSS Logo"
-                                        fill
-                                        sizes="44px"
-                                        loading="eager"
-                                        priority
-                                        className="rounded-full object-cover border-2 border-white/20 shadow-inner"
-                                    />
-                                </div>
-                                <div className="flex flex-col justify-center">
-                                    <h1 className="font-black text-sm sm:text-lg text-white tracking-tight leading-tight uppercase">
-                                        Computing Students <span className="text-blue-300 block sm:inline">Society</span>
-                                    </h1>
-                                </div>
-                            </Link>
-                        </div>
+                        <Link href="/" className="flex items-center gap-2 group shrink-0">
+                            <div className="relative w-11 h-11 transition-transform duration-300 group-hover:scale-105">
+                                <Image
+                                    src={logo}
+                                    alt="CSS Logo"
+                                    fill
+                                    sizes="44px"
+                                    loading="eager"
+                                    priority
+                                    className="rounded-full object-cover border-2 border-white/20 shadow-inner"
+                                />
+                            </div>
+                            <div className="flex flex-col justify-center">
+                                <h1 className="font-black text-sm sm:text-lg text-white tracking-tight leading-tight uppercase">
+                                    Computing Students <span className="text-blue-300 block sm:inline">Society</span>
+                                </h1>
+                            </div>
+                        </Link>
 
-                        {/* Desktop Links — Centered */}
+                        {/* Desktop Links — Centered between Logo and Contact */}
                         <div className="hidden lg:flex items-center justify-center space-x-8">
                             {navLinks.map((link) => (
                                 <Link
@@ -108,15 +106,13 @@ export default function Navbar() {
                         </div>
 
                         {/* Right CTA */}
-                        <div className="hidden lg:flex lg:flex-1 items-center justify-end">
-                            <Link
-                                href="/contact"
-                                className="group flex items-center gap-2 px-7 py-2.5 bg-white text-[#1e3a8a] rounded-full font-black text-[13px] tracking-widest uppercase transition-all duration-300 hover:scale-105 shadow-lg active:scale-95"
-                            >
-                                Contact
-                                <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
-                            </Link>
-                        </div>
+                        <Link
+                            href="/contact"
+                            className="hidden lg:flex shrink-0 items-center gap-2 px-7 py-2.5 bg-white text-[#1e3a8a] rounded-full font-black text-[13px] tracking-widest uppercase transition-all duration-300 hover:scale-105 shadow-lg active:scale-95 group"
+                        >
+                            Contact
+                            <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
+                        </Link>
 
                         {/* MOBILE MENU TOGGLE - Cleaner Style */}
                         <button
