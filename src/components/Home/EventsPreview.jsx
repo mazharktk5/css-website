@@ -6,12 +6,17 @@ import { EventCard } from "./EventsClient";
 
 const EventsPreview = async () => {
     let previewEvents = [];
+    let upcomingEvents = [];
     try {
         await dbConnect();
         // Archive only: past events (dates are YYYY-MM-DD, string-comparable)
         const today = new Date().toISOString().slice(0, 10);
-        const allEvents = await Event.find({ date: { $lt: today } }).sort({ date: -1 }).limit(3).lean();
-        previewEvents = JSON.parse(JSON.stringify(allEvents));
+        const [upcomingDocs, pastDocs] = await Promise.all([
+            Event.find({ status: "upcoming" }).sort({ createdAt: -1 }).limit(3).lean(),
+            Event.find({ status: { $ne: "upcoming" }, date: { $lt: today } }).sort({ date: -1 }).limit(3).lean(),
+        ]);
+        upcomingEvents = JSON.parse(JSON.stringify(upcomingDocs));
+        previewEvents = JSON.parse(JSON.stringify(pastDocs));
     } catch (error) {
         console.error("Failed to fetch events for preview:", error);
     }
@@ -19,6 +24,36 @@ const EventsPreview = async () => {
     return (
         <section id="events" className="py-20 bg-slate-50">
             <div className="max-w-7xl mx-auto px-6 lg:px-12">
+
+                {/* Upcoming Events Glance */}
+                {upcomingEvents.length > 0 && (
+                    <div className="mb-20">
+                        <div className="max-w-2xl mb-10">
+                            <div className="flex items-center gap-4 mb-4 text-[#1e3a8a]">
+                                <span className="w-8 h-px bg-[#1e3a8a]" />
+                                <span className="text-xs text-[#1e3a8a] font-semibold uppercase tracking-[0.3em]">
+                                    Schedule
+                                </span>
+                            </div>
+                            <h2 className="text-4xl md:text-5xl font-bold text-slate-900 leading-tight">
+                                Upcoming <span className="text-[#1e3a8a]">Events</span>
+                            </h2>
+                            <p className="mt-4 text-slate-600 text-lg">
+                                What&apos;s next at the Computing Students Society — dates to be announced.
+                            </p>
+                        </div>
+
+                        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+                            {upcomingEvents.map((event, index) => (
+                                <EventCard
+                                    key={event._id}
+                                    event={event}
+                                    index={index}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {/* Header */}
                 <div className="max-w-2xl mb-14">

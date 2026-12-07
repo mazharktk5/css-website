@@ -8,6 +8,7 @@ import ImageUpload from "@/components/Admin/ImageUpload";
 
 const emptyEvent = {
     title: "",
+    status: "past",
     date: "",
     time: "",
     location: "",
@@ -51,6 +52,7 @@ export default function AdminEvents() {
         setEditing(event._id);
         setForm({
             ...event,
+            status: event.status || "past",
             tags: Array.isArray(event.tags) ? event.tags.join(", ") : event.tags || "",
         });
         setModalOpen(true);
@@ -127,6 +129,7 @@ export default function AdminEvents() {
                                 <thead>
                                     <tr className="border-b border-white/[0.06]">
                                         <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Title</th>
+                                        <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Status</th>
                                         <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Category</th>
                                         <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Date</th>
                                         <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Location</th>
@@ -138,11 +141,24 @@ export default function AdminEvents() {
                                         <tr key={event._id} className="border-b border-white/[0.04] hover:bg-white/[0.02] transition-colors">
                                             <td className="px-6 py-4 text-white font-semibold">{event.title}</td>
                                             <td className="px-6 py-4">
+                                                {event.status === "upcoming" ? (
+                                                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/25">
+                                                        Coming Soon
+                                                    </span>
+                                                ) : (
+                                                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/5 text-gray-400 border border-white/10">
+                                                        Past
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="px-6 py-4">
                                                 <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
                                                     {event.category}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4 text-gray-400">{event.date}</td>
+                                            <td className="px-6 py-4 text-gray-400">
+                                                {event.status === "upcoming" && !event.date ? "Coming Soon" : event.date || "—"}
+                                            </td>
                                             <td className="px-6 py-4 text-gray-400">{event.location || "—"}</td>
                                             <td className="px-6 py-4 text-right">
                                                 <div className="flex items-center justify-end gap-2">
@@ -178,13 +194,53 @@ export default function AdminEvents() {
 
                         {/* Modal Body */}
                         <div className="p-6 space-y-5">
+                            <div className="space-y-2">
+                                <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Event Type</label>
+                                <div className="grid grid-cols-2 gap-3">
+                                    {[
+                                        { value: "upcoming", label: "Upcoming (Coming Soon)" },
+                                        { value: "past", label: "Past Event (Archive)" },
+                                    ].map((opt) => (
+                                        <button
+                                            key={opt.value}
+                                            type="button"
+                                            onClick={() => setForm({
+                                                ...form,
+                                                status: opt.value,
+                                            })}
+                                            className={`px-4 py-2.5 rounded-xl text-xs font-bold border transition-all ${
+                                                form.status === opt.value
+                                                    ? opt.value === "upcoming"
+                                                        ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                                                        : "bg-blue-500/15 border-blue-500/40 text-blue-300"
+                                                    : "bg-white/[0.03] border-white/[0.08] text-gray-400 hover:text-white"
+                                            }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                                 <InputField label="Title" icon={<Tag className="w-4 h-4" />} value={form.title} onChange={(v) => setForm({ ...form, title: v })} />
                                 <InputField label="Category" value={form.category} onChange={(v) => setForm({ ...form, category: v })} placeholder="e.g. AI, Web Development, past" />
-                                <InputField label="Date" icon={<Calendar className="w-4 h-4" />} type="date" value={form.date} onChange={(v) => setForm({ ...form, date: v })} />
-                                <InputField label="Time" value={form.time} onChange={(v) => setForm({ ...form, time: v })} placeholder="e.g. 2:00 PM - 5:00 PM" />
-                                <InputField label="Location" icon={<MapPin className="w-4 h-4" />} value={form.location} onChange={(v) => setForm({ ...form, location: v })} />
-                                <InputField label="Participants" value={form.participants} onChange={(v) => setForm({ ...form, participants: v })} placeholder="e.g. 50+ students" />
+                                <InputField
+                                    label={form.status === "upcoming" ? "Date (Optional)" : "Date"}
+                                    icon={<Calendar className="w-4 h-4" />}
+                                    type="date"
+                                    value={form.date}
+                                    onChange={(v) => setForm({ ...form, date: v })}
+                                />
+                                <InputField
+                                    label={form.status === "upcoming" ? "Time (Optional)" : "Time"}
+                                    value={form.time}
+                                    onChange={(v) => setForm({ ...form, time: v })}
+                                    placeholder="e.g. 2:00 PM - 5:00 PM"
+                                />
+                                <InputField label="Location" icon={<MapPin className="w-4 h-4" />} value={form.location} onChange={(v) => setForm({ ...form, location: v })} placeholder={form.status === "upcoming" ? "Optional (e.g. TBA / Auditorium)" : ""} />
+                                {form.status !== "upcoming" && (
+                                    <InputField label="Participants" value={form.participants} onChange={(v) => setForm({ ...form, participants: v })} placeholder="e.g. 50+ students" />
+                                )}
                             </div>
                             <ImageUpload label="Event Image" value={form.image} onChange={(url) => setForm({ ...form, image: url })} />
                             <InputField label="Tags (comma separated)" value={form.tags} onChange={(v) => setForm({ ...form, tags: v })} placeholder="Workshop, AI, Hackathon" />
@@ -206,7 +262,7 @@ export default function AdminEvents() {
                             </button>
                             <button
                                 onClick={handleSave}
-                                disabled={saving || !form.title || !form.category || !form.date}
+                                disabled={saving || !form.title || !form.category || (form.status !== "upcoming" && !form.date)}
                                 className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold px-6 py-2.5 rounded-xl transition-all shadow-lg shadow-blue-600/20 text-sm disabled:opacity-50"
                             >
                                 <Save className="w-4 h-4" />

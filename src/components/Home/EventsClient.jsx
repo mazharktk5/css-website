@@ -2,10 +2,12 @@
 import FadeIn from "@/components/FadeIn";
 import Image from "next/image";
 import Link from "next/link";
-import { Calendar, Users } from "lucide-react";
+import { Calendar, Users, Clock } from "lucide-react";
 
 export function EventCard({ event, index }) {
+  const isUpcoming = event.status === "upcoming";
   const formatDate = (dateString) => {
+    if (!dateString) return "Coming Soon";
     const date = new Date(dateString);
     return date.toLocaleDateString("en-US", {
       month: "short",
@@ -26,13 +28,34 @@ export function EventCard({ event, index }) {
               className="object-cover"
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
             />
+            {isUpcoming && (
+              <span className="absolute top-3 right-3 px-3 py-1 bg-[#1e3a8a] text-white rounded-full text-[10px] font-bold uppercase tracking-wider shadow-sm">
+                {event.date ? "Upcoming" : "Coming Soon"}
+              </span>
+            )}
           </div>
 
           <div className="p-6 flex flex-col h-[276px]">
             <div className="flex items-center justify-between mb-4 text-sm text-slate-500">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-[#1e3a8a]" />
-                {formatDate(event.date)}
+              <div className={`flex items-center gap-2 ${isUpcoming ? "text-[#1e3a8a] font-semibold" : ""}`}>
+                {isUpcoming ? (
+                  event.date ? (
+                    <>
+                      <Calendar className="w-4 h-4 text-[#1e3a8a]" />
+                      {formatDate(event.date)}
+                    </>
+                  ) : (
+                    <>
+                      <Clock className="w-4 h-4 text-[#1e3a8a]" />
+                      Coming Soon
+                    </>
+                  )
+                ) : (
+                  <>
+                    <Calendar className="w-4 h-4 text-[#1e3a8a]" />
+                    {formatDate(event.date)}
+                  </>
+                )}
               </div>
               <span className="text-xs font-medium text-[#1e3a8a]">
                 {event.category}
@@ -50,7 +73,7 @@ export function EventCard({ event, index }) {
             <div className="flex items-center justify-between text-sm mt-auto pt-2 border-t border-slate-100">
               <div className="flex items-center gap-2 text-slate-500">
                 <Users className="w-4 h-4" />
-                {event.participants || "Participants"}
+                {isUpcoming ? (event.location || (event.time ? event.time : "Date & Time TBA")) : (event.participants || "Participants")}
               </div>
             </div>
           </div>

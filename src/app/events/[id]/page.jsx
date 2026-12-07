@@ -193,7 +193,9 @@ export default function EventDetailPage() {
                                 <div className="w-9 h-9 rounded-lg bg-[#1e3a8a]/10 flex items-center justify-center shrink-0">
                                     <Calendar className="w-4 h-4 text-[#1e3a8a]" />
                                 </div>
-                                <p className="text-sm font-semibold text-slate-900">{formatDate(event.date)}</p>
+                                <p className="text-sm font-semibold text-slate-900">
+                                    {event.status === "upcoming" && !event.date ? "Coming Soon (TBA)" : formatDate(event.date)}
+                                </p>
                             </div>
 
                             {event.time && (
