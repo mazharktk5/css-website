@@ -1,14 +1,36 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import AdminLayout from "@/components/Admin/AdminLayout";
-import { Plus, Pencil, Trash2, X, Save, Calendar, MapPin, Tag } from "lucide-react";
+import {
+    Plus,
+    Pencil,
+    Trash2,
+    X,
+    Save,
+    Calendar,
+    MapPin,
+    Tag,
+    CheckCircle2,
+    Users,
+    Link as LinkIcon,
+    Bell,
+} from "lucide-react";
 import ConfirmModal from "@/components/Admin/ConfirmModal";
 import ImageUpload from "@/components/Admin/ImageUpload";
 
+const emptyRegistration = {
+    enabled: true,
+    mode: "builtin",
+    externalLink: "",
+    deadline: "",
+    showPopup: true,
+};
+
 const emptyEvent = {
     title: "",
-    status: "past",
+    status: "upcoming",
     date: "",
     time: "",
     location: "",
@@ -17,7 +39,16 @@ const emptyEvent = {
     tags: "",
     category: "",
     participants: "",
+    registration: { ...emptyRegistration },
 };
+
+function toLocalDateTimeInput(value) {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    const tzOffset = date.getTimezoneOffset() * 60000;
+    return new Date(date.getTime() - tzOffset).toISOString().slice(0, 16);
+}
 
 export default function AdminEvents() {
     const [events, setEvents] = useState([]);
@@ -35,7 +66,7 @@ export default function AdminEvents() {
         try {
             const res = await fetch(`/api/events`);
             const data = await res.json();
-            setEvents(data || []);
+            setEvents(Array.isArray(data) ? data : []);
         } catch { /* ignore */ }
         setLoading(false);
     };
@@ -44,25 +75,69 @@ export default function AdminEvents() {
 
     const openAdd = () => {
         setEditing(null);
-        setForm(emptyEvent);
+        setForm({ ...emptyEvent, registration: { ...emptyRegistration } });
         setModalOpen(true);
     };
 
     const openEdit = (event) => {
         setEditing(event._id);
+        const reg = event.registration || {};
         setForm({
+            ...emptyEvent,
             ...event,
             status: event.status || "past",
             tags: Array.isArray(event.tags) ? event.tags.join(", ") : event.tags || "",
+            registration: {
+                enabled: !!reg.enabled,
+                mode: reg.mode || "builtin",
+                externalLink: reg.externalLink || "",
+                deadline: toLocalDateTimeInput(reg.deadline),
+                showPopup: reg.showPopup ?? true,
+            },
         });
         setModalOpen(true);
     };
 
+    const setReg = (patch) => {
+        setForm((prev) => ({
+            ...prev,
+            registration: { ...prev.registration, ...patch },
+        }));
+    };
+
     const handleSave = async () => {
         setSaving(true);
+        const isUpcoming = form.status === "upcoming";
+        const reg = form.registration || emptyRegistration;
+
         const body = {
-            ...form,
-            tags: typeof form.tags === "string" ? form.tags.split(",").map((t) => t.trim()).filter(Boolean) : form.tags,
+            title: form.title.trim(),
+            status: form.status,
+            date: form.date || "",
+            time: form.time || "",
+            location: form.location || "",
+            image: form.image || "",
+            description: form.description || "",
+            category: form.category.trim(),
+            participants: isUpcoming ? "" : (form.participants || ""),
+            tags: typeof form.tags === "string"
+                ? form.tags.split(",").map((t) => t.trim()).filter(Boolean)
+                : form.tags,
+            registration: isUpcoming
+                ? {
+                    enabled: !!reg.enabled,
+                    mode: reg.mode === "external" ? "external" : "builtin",
+                    externalLink: reg.mode === "external" ? reg.externalLink.trim() : "",
+                    deadline: reg.deadline ? new Date(reg.deadline).toISOString() : null,
+                    showPopup: !!reg.enabled && !!reg.showPopup,
+                }
+                : {
+                    enabled: false,
+                    mode: "builtin",
+                    externalLink: "",
+                    deadline: null,
+                    showPopup: false,
+                },
         };
 
         try {
@@ -85,7 +160,29 @@ export default function AdminEvents() {
         setSaving(false);
     };
 
-    const handleDelete = async (id) => {
+    const handleMarkCompleted = async (event) => {
+        const today = new Date().toISOString().slice(0, 10);
+        try {
+            await fetch(`/api/events/${event._id}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                body: JSON.stringify({
+                    status: "past",
+                    date: event.date || today,
+                    registration: {
+                        enabled: false,
+                        mode: event.registration?.mode || "builtin",
+                        externalLink: event.registration?.externalLink || "",
+                        deadline: null,
+                        showPopup: false,
+                    },
+                }),
+            });
+            fetchEvents();
+        } catch { /* ignore */ }
+    };
+
+    const handleDelete = (id) => {
         setDeleteModal({ open: true, id });
     };
 
@@ -98,14 +195,32 @@ export default function AdminEvents() {
         fetchEvents();
     };
 
+    const isUpcomingForm = form.status === "upcoming";
+    const externalMissing =
+        isUpcomingForm &&
+        form.registration?.enabled &&
+        form.registration?.mode === "external" &&
+        !form.registration?.externalLink?.trim();
+
+    const saveDisabled =
+        saving ||
+        !form.title.trim() ||
+        !form.category.trim() ||
+        (!isUpcomingForm && !form.date) ||
+        externalMissing;
+
+    const upcomingCount = events.filter((e) => e.status === "upcoming").length;
+
     return (
         <AdminLayout>
             <div className="space-y-6">
                 {/* Header */}
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <h2 className="text-xl font-black text-white">Events Management</h2>
-                        <p className="text-gray-500 text-sm mt-1">{events.length} total events</p>
+                        <p className="text-gray-500 text-sm mt-1">
+                            {upcomingCount} upcoming &middot; {events.length - upcomingCount} archived &middot; Registration &amp; popups are managed right inside each event.
+                        </p>
                     </div>
                     <button
                         onClick={openAdd}
@@ -128,56 +243,96 @@ export default function AdminEvents() {
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b border-white/[0.06]">
-                                        <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Title</th>
+                                        <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Event</th>
                                         <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Status</th>
                                         <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Category</th>
                                         <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Date</th>
-                                        <th className="text-left px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Location</th>
                                         <th className="text-right px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {events.map((event) => (
-                                        <tr key={event._id} className="border-b border-white/[0.04] hover:bg-white/[0.02] transition-colors">
-                                            <td className="px-6 py-4 text-white font-semibold">{event.title}</td>
-                                            <td className="px-6 py-4">
-                                                {event.status === "upcoming" ? (
-                                                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/25">
-                                                        Coming Soon
+                                    {events.map((event) => {
+                                        const isUp = event.status === "upcoming";
+                                        const regOpen = isUp && event.registration?.enabled &&
+                                            (!event.registration?.deadline || new Date(event.registration.deadline) >= new Date());
+                                        return (
+                                            <tr key={event._id} className="border-b border-white/[0.04] hover:bg-white/[0.02] transition-colors">
+                                                <td className="px-6 py-4">
+                                                    <p className="text-white font-semibold">{event.title}</p>
+                                                    {event.location && (
+                                                        <p className="text-xs text-gray-500 mt-0.5">{event.location}</p>
+                                                    )}
+                                                </td>
+                                                <td className="px-6 py-4">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        {isUp ? (
+                                                            <>
+                                                                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-500/15 text-blue-300 border border-blue-500/25">
+                                                                    {regOpen ? "Registration Open" : "Upcoming"}
+                                                                </span>
+                                                                {regOpen && event.registration?.showPopup && (
+                                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                                                                        Popup
+                                                                    </span>
+                                                                )}
+                                                            </>
+                                                        ) : (
+                                                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/5 text-gray-400 border border-white/10">
+                                                                Completed
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td className="px-6 py-4">
+                                                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/[0.05] text-gray-300 border border-white/10">
+                                                        {event.category}
                                                     </span>
-                                                ) : (
-                                                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/5 text-gray-400 border border-white/10">
-                                                        Past
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                                                    {event.category}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-4 text-gray-400">
-                                                {event.status === "upcoming" && !event.date ? "Coming Soon" : event.date || "—"}
-                                            </td>
-                                            <td className="px-6 py-4 text-gray-400">{event.location || "—"}</td>
-                                            <td className="px-6 py-4 text-right">
-                                                <div className="flex items-center justify-end gap-2">
-                                                    <button onClick={() => openEdit(event)} className="p-2 rounded-lg hover:bg-white/[0.05] text-gray-400 hover:text-blue-400 transition-colors">
-                                                        <Pencil className="w-4 h-4" />
-                                                    </button>
-                                                    <button onClick={() => handleDelete(event._id)} className="p-2 rounded-lg hover:bg-red-500/10 text-gray-400 hover:text-red-400 transition-colors">
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                                </td>
+                                                <td className="px-6 py-4 text-gray-400 whitespace-nowrap">
+                                                    {isUp && !event.date ? "Coming Soon" : event.date || "—"}
+                                                </td>
+                                                <td className="px-6 py-4 text-right">
+                                                    <div className="flex items-center justify-end gap-1.5">
+                                                        <Link
+                                                            href={`/admin/registrations?event=${event._id}`}
+                                                            title="View Registrations"
+                                                            className="p-2 rounded-lg hover:bg-white/[0.06] text-gray-400 hover:text-blue-300 transition-colors"
+                                                        >
+                                                            <Users className="w-4 h-4" />
+                                                        </Link>
+                                                        {isUp && (
+                                                            <button
+                                                                onClick={() => handleMarkCompleted(event)}
+                                                                title="Mark Completed & Archive"
+                                                                className="p-2 rounded-lg hover:bg-emerald-500/10 text-gray-400 hover:text-emerald-400 transition-colors"
+                                                            >
+                                                                <CheckCircle2 className="w-4 h-4" />
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            onClick={() => openEdit(event)}
+                                                            title="Edit Event"
+                                                            className="p-2 rounded-lg hover:bg-white/[0.05] text-gray-400 hover:text-blue-400 transition-colors"
+                                                        >
+                                                            <Pencil className="w-4 h-4" />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleDelete(event._id)}
+                                                            title="Delete Event"
+                                                            className="p-2 rounded-lg hover:bg-red-500/10 text-gray-400 hover:text-red-400 transition-colors"
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
                     )}
                 </div>
-
             </div>
 
             {/* Modal */}
@@ -194,25 +349,21 @@ export default function AdminEvents() {
 
                         {/* Modal Body */}
                         <div className="p-6 space-y-5">
+                            {/* Step 1: Event Type */}
                             <div className="space-y-2">
                                 <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Event Type</label>
                                 <div className="grid grid-cols-2 gap-3">
                                     {[
-                                        { value: "upcoming", label: "Upcoming (Coming Soon)" },
+                                        { value: "upcoming", label: "Upcoming Event" },
                                         { value: "past", label: "Past Event (Archive)" },
                                     ].map((opt) => (
                                         <button
                                             key={opt.value}
                                             type="button"
-                                            onClick={() => setForm({
-                                                ...form,
-                                                status: opt.value,
-                                            })}
+                                            onClick={() => setForm({ ...form, status: opt.value })}
                                             className={`px-4 py-2.5 rounded-xl text-xs font-bold border transition-all ${
                                                 form.status === opt.value
-                                                    ? opt.value === "upcoming"
-                                                        ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                                                        : "bg-blue-500/15 border-blue-500/40 text-blue-300"
+                                                    ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
                                                     : "bg-white/[0.03] border-white/[0.08] text-gray-400 hover:text-white"
                                             }`}
                                         >
@@ -221,27 +372,119 @@ export default function AdminEvents() {
                                     ))}
                                 </div>
                             </div>
+
+                            {/* Step 2: Event Basics */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                                 <InputField label="Title" icon={<Tag className="w-4 h-4" />} value={form.title} onChange={(v) => setForm({ ...form, title: v })} />
-                                <InputField label="Category" value={form.category} onChange={(v) => setForm({ ...form, category: v })} placeholder="e.g. AI, Web Development, past" />
+                                <InputField label="Category" value={form.category} onChange={(v) => setForm({ ...form, category: v })} placeholder="e.g. AI, Web Development, Workshop" />
                                 <InputField
-                                    label={form.status === "upcoming" ? "Date (Optional)" : "Date"}
+                                    label={isUpcomingForm ? "Date (Optional)" : "Date"}
                                     icon={<Calendar className="w-4 h-4" />}
                                     type="date"
                                     value={form.date}
                                     onChange={(v) => setForm({ ...form, date: v })}
                                 />
                                 <InputField
-                                    label={form.status === "upcoming" ? "Time (Optional)" : "Time"}
+                                    label={isUpcomingForm ? "Time (Optional)" : "Time"}
                                     value={form.time}
                                     onChange={(v) => setForm({ ...form, time: v })}
                                     placeholder="e.g. 2:00 PM - 5:00 PM"
                                 />
-                                <InputField label="Location" icon={<MapPin className="w-4 h-4" />} value={form.location} onChange={(v) => setForm({ ...form, location: v })} placeholder={form.status === "upcoming" ? "Optional (e.g. TBA / Auditorium)" : ""} />
-                                {form.status !== "upcoming" && (
+                                <InputField
+                                    label={isUpcomingForm ? "Location (Optional)" : "Location"}
+                                    icon={<MapPin className="w-4 h-4" />}
+                                    value={form.location}
+                                    onChange={(v) => setForm({ ...form, location: v })}
+                                    placeholder={isUpcomingForm ? "e.g. Auditorium / TBA" : ""}
+                                />
+                                {!isUpcomingForm && (
                                     <InputField label="Participants" value={form.participants} onChange={(v) => setForm({ ...form, participants: v })} placeholder="e.g. 50+ students" />
                                 )}
                             </div>
+
+                            {/* Step 3: Registration & Popup (Upcoming only) */}
+                            {isUpcomingForm && (
+                                <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-5 space-y-4">
+                                    <div className="flex items-center justify-between gap-4">
+                                        <div>
+                                            <p className="text-sm font-bold text-white">Open Registration</p>
+                                            <p className="text-xs text-gray-500 mt-0.5">
+                                                Automatically adds Register buttons to the top bar, event page, and optional home popup.
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setReg({ enabled: !form.registration.enabled })}
+                                            className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
+                                                form.registration.enabled ? "bg-blue-600" : "bg-white/15"
+                                            }`}
+                                        >
+                                            <span
+                                                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${
+                                                    form.registration.enabled ? "translate-x-5" : "translate-x-0"
+                                                }`}
+                                            />
+                                        </button>
+                                    </div>
+
+                                    {form.registration.enabled && (
+                                        <div className="pt-3 border-t border-white/[0.06] space-y-4">
+                                            <div className="grid grid-cols-2 gap-3">
+                                                {[
+                                                    { value: "builtin", label: "Built-in Form (Recommended)" },
+                                                    { value: "external", label: "External Link (Google Form)" },
+                                                ].map((m) => (
+                                                    <button
+                                                        key={m.value}
+                                                        type="button"
+                                                        onClick={() => setReg({ mode: m.value })}
+                                                        className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                                                            form.registration.mode === m.value
+                                                                ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
+                                                                : "bg-white/[0.03] border-white/[0.08] text-gray-400 hover:text-white"
+                                                        }`}
+                                                    >
+                                                        {m.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+
+                                            {form.registration.mode === "external" && (
+                                                <InputField
+                                                    label="External Registration URL"
+                                                    icon={<LinkIcon className="w-4 h-4" />}
+                                                    value={form.registration.externalLink}
+                                                    onChange={(v) => setReg({ externalLink: v })}
+                                                    placeholder="https://docs.google.com/forms/..."
+                                                />
+                                            )}
+
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                                                <InputField
+                                                    label="Registration Deadline (Optional)"
+                                                    icon={<Calendar className="w-4 h-4" />}
+                                                    type="datetime-local"
+                                                    value={form.registration.deadline}
+                                                    onChange={(v) => setReg({ deadline: v })}
+                                                />
+                                                <label className="flex items-center gap-3 px-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.08] cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={!!form.registration.showPopup}
+                                                        onChange={(e) => setReg({ showPopup: e.target.checked })}
+                                                        className="w-4 h-4 accent-blue-600 rounded"
+                                                    />
+                                                    <span className="flex items-center gap-1.5 text-xs font-bold text-gray-200">
+                                                        <Bell className="w-3.5 h-3.5 text-blue-400" />
+                                                        Show Home Popup
+                                                    </span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
                             <ImageUpload label="Event Image" value={form.image} onChange={(url) => setForm({ ...form, image: url })} />
                             <InputField label="Tags (comma separated)" value={form.tags} onChange={(v) => setForm({ ...form, tags: v })} placeholder="Workshop, AI, Hackathon" />
                             <div className="space-y-2">
@@ -262,7 +505,7 @@ export default function AdminEvents() {
                             </button>
                             <button
                                 onClick={handleSave}
-                                disabled={saving || !form.title || !form.category || (form.status !== "upcoming" && !form.date)}
+                                disabled={saveDisabled}
                                 className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold px-6 py-2.5 rounded-xl transition-all shadow-lg shadow-blue-600/20 text-sm disabled:opacity-50"
                             >
                                 <Save className="w-4 h-4" />
