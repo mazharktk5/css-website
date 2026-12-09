@@ -42,8 +42,16 @@ export async function POST(request) {
         let eventTitle = "";
         const rawEvent = String(body.eventId || "").trim();
         if (OBJECT_ID_RE.test(rawEvent)) {
-            const ev = await Event.findById(rawEvent).select("title").lean();
+            const ev = await Event.findById(rawEvent).select("title status registration").lean();
             if (ev) {
+                if (ev.status === "upcoming" && ev.registration) {
+                    if (!ev.registration.enabled) {
+                        return NextResponse.json({ error: "Registration for this event is currently closed." }, { status: 403 });
+                    }
+                    if (ev.registration.deadline && new Date(ev.registration.deadline) < new Date()) {
+                        return NextResponse.json({ error: "The registration deadline for this event has passed." }, { status: 403 });
+                    }
+                }
                 eventId = ev._id;
                 eventTitle = ev.title;
             }

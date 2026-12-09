@@ -11,6 +11,13 @@ const EventSchema = new mongoose.Schema({
     tags: [{ type: String }],
     category: { type: String, required: true },
     participants: { type: String, default: "" },
+    registration: {
+        enabled: { type: Boolean, default: false },
+        mode: { type: String, enum: ["builtin", "external"], default: "builtin" },
+        externalLink: { type: String, default: "" },
+        deadline: { type: Date, default: null },
+        showPopup: { type: Boolean, default: true },
+    },
 }, { timestamps: true });
 
 if (process.env.NODE_ENV === "development") {
