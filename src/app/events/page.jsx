@@ -199,7 +199,11 @@ const Events = () => {
                                                 {event.category}
                                             </span>
                                             <span className="absolute top-3 right-3 px-3 py-1 bg-[#1e3a8a] text-white rounded-full text-[10px] font-bold uppercase tracking-wider shadow-sm">
-                                                {event.date ? "Upcoming" : "Coming Soon"}
+                                                {event.registration?.enabled && (!event.registration.deadline || new Date(event.registration.deadline) >= new Date())
+                                                    ? "Registration Open"
+                                                    : event.date
+                                                    ? "Upcoming"
+                                                    : "Coming Soon"}
                                             </span>
                                         </div>
                                         <div className="p-4 flex flex-col h-[216px]">

@@ -126,37 +126,60 @@ export default function Navbar() {
                 </nav>
 
                 {/* Thin Upcoming Event Bar */}
-                {nextUpcoming && !bannerDismissed && (
-                    <div className="w-full bg-[#0f172a]/95 backdrop-blur-md text-white border-b border-white/10">
-                        <div className="max-w-7xl mx-auto px-6 py-1.5 flex items-center justify-between gap-4 text-xs">
-                            <Link
-                                href={`/events/${nextUpcoming._id}`}
-                                className="flex items-center gap-2.5 min-w-0 flex-1 justify-center hover:text-blue-200 transition-colors"
-                            >
-                                <span className="shrink-0 px-2 py-0.5 rounded bg-[#1e3a8a] text-blue-200 text-[10px] font-bold uppercase tracking-wider">
-                                    Upcoming
-                                </span>
-                                <span className="font-semibold truncate">{nextUpcoming.title}</span>
-                                <span className="hidden sm:inline-flex items-center gap-1.5 text-slate-300 shrink-0">
-                                    <span className="text-slate-500">&middot;</span>
-                                    <Calendar className="w-3 h-3 text-blue-300" />
-                                    {formatUpcomingDate(nextUpcoming.date)
-                                        ? `${formatUpcomingDate(nextUpcoming.date)}${nextUpcoming.time ? ` (${nextUpcoming.time})` : ""}`
-                                        : "Coming Soon"}
-                                    {nextUpcoming.location ? ` · ${nextUpcoming.location}` : ""}
-                                </span>
-                                <ArrowRight className="w-3.5 h-3.5 shrink-0 text-blue-300" />
-                            </Link>
-                            <button
-                                onClick={() => setBannerDismissed(true)}
-                                aria-label="Dismiss upcoming event bar"
-                                className="shrink-0 p-1 text-slate-400 hover:text-white transition-colors"
-                            >
-                                <X className="w-3.5 h-3.5" />
-                            </button>
+                {nextUpcoming && !bannerDismissed && (() => {
+                    const reg = nextUpcoming.registration;
+                    const regOpen =
+                        reg?.enabled &&
+                        (!reg.deadline || new Date(reg.deadline) >= new Date());
+                    const isExternal = reg?.mode === "external" && !!reg.externalLink;
+                    const registerHref = isExternal
+                        ? reg.externalLink
+                        : `/register?event=${nextUpcoming._id}`;
+
+                    return (
+                        <div className="w-full bg-[#0f172a]/95 backdrop-blur-md text-white border-b border-white/10">
+                            <div className="max-w-7xl mx-auto px-6 py-1.5 flex items-center justify-between gap-3 text-xs">
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1 justify-center">
+                                    <Link
+                                        href={`/events/${nextUpcoming._id}`}
+                                        className="flex items-center gap-2.5 min-w-0 hover:text-blue-200 transition-colors"
+                                    >
+                                        <span className="shrink-0 px-2 py-0.5 rounded bg-[#1e3a8a] text-blue-200 text-[10px] font-bold uppercase tracking-wider">
+                                            Upcoming
+                                        </span>
+                                        <span className="font-semibold truncate">{nextUpcoming.title}</span>
+                                        <span className="hidden sm:inline-flex items-center gap-1.5 text-slate-300 shrink-0">
+                                            <span className="text-slate-500">&middot;</span>
+                                            <Calendar className="w-3 h-3 text-blue-300" />
+                                            {formatUpcomingDate(nextUpcoming.date)
+                                                ? `${formatUpcomingDate(nextUpcoming.date)}${nextUpcoming.time ? ` (${nextUpcoming.time})` : ""}`
+                                                : "Coming Soon"}
+                                            {nextUpcoming.location ? ` · ${nextUpcoming.location}` : ""}
+                                        </span>
+                                    </Link>
+                                    {regOpen && (
+                                        <a
+                                            href={registerHref}
+                                            target={isExternal ? "_blank" : undefined}
+                                            rel={isExternal ? "noopener noreferrer" : undefined}
+                                            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white text-[#1e3a8a] font-bold text-[10px] uppercase tracking-wider hover:bg-blue-100 transition-colors"
+                                        >
+                                            Register
+                                            <ArrowRight className="w-3 h-3" />
+                                        </a>
+                                    )}
+                                </div>
+                                <button
+                                    onClick={() => setBannerDismissed(true)}
+                                    aria-label="Dismiss upcoming event bar"
+                                    className="shrink-0 p-1 text-slate-400 hover:text-white transition-colors"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                )}
+                    );
+                })()}
             </header>
 
 

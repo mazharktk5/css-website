@@ -49,7 +49,7 @@ All app source lives under `css-website/src/` (`@/*` alias maps to `./src/*` in 
 ### Mongoose Models (`src/models/`)
 
 1. **`Admin`** — `email` (unique), `password` (bcrypt hash).
-2. **`Event`** — `title`, `status` (`"past" | "upcoming"`, default `"past"`), `date` (String `YYYY-MM-DD`, optional for upcoming), `time`, `location`, `image`, `description`, `tags[]`, `category`, `participants`.
+2. **`Event`** — `title`, `status` (`"past" | "upcoming"`, default `"past"`), `date` (String `YYYY-MM-DD`, optional for upcoming), `time`, `location`, `image`, `description`, `tags[]`, `category`, `participants`, `registration: { enabled, mode ("builtin" | "external"), externalLink, deadline, showPopup }`. Single source of truth for upcoming events, registration links, and home popups.
 3. **`Announcement`** — `title`, `description`, `googleFormLink` (optional), `linkedEvent` (ref `Event`), `expiryDate`. *Note: clears `mongoose.models.Announcement` in dev for hot-reload.*
 4. **`Registration`** — `event: { id (ref Event, nullable), title }`, `name`, `email`, `program`, `semester` (`1`–`8`), `university`, `department`. Unique compound index `{ "event.id": 1, email: 1 }`.
 5. **`GalleryItem`** — `eventName`, `category`, `image`, `date`, `description`. Grouped by academic session (Aug–Jul) via `src/lib/chapters.js`.
@@ -96,7 +96,7 @@ All app source lives under `css-website/src/` (`@/*` alias maps to `./src/*` in 
 Wrapped in `AdminLayout.jsx` (checks `localStorage.admin_token` against `/api/auth/verify`, hides public `Navbar`/`Footer`):
 - `/admin/login` — Email/password login form.
 - `/admin` — Dashboard stats (Events, Gallery, Team, Poster Downloads).
-- `/admin/events`, `/admin/registrations` (Registrations table + CSV export + Announcements popup manager), `/admin/gallery`, `/admin/team`, `/admin/certificates` (Session CSV import, Kahoot 1st/2nd/3rd, Custom templates via `TemplateManager` & `TemplateDragEditor`).
+- `/admin/events` (unified event + registration + popup setup, 1-click Mark Completed & View Registrations), `/admin/registrations` (searchable registrations table + custom dark event dropdown + CSV export), `/admin/gallery`, `/admin/team`, `/admin/certificates` (Session CSV import, Kahoot 1st/2nd/3rd, Custom templates via `TemplateManager` & `TemplateDragEditor`).
 
 ---
 
@@ -116,7 +116,7 @@ Defined in `.env` / `.env.local` (never commit real secrets):
 ### Project-Specific Gotchas
 1. **Mongoose Strict Mode & Hot-Reload:** Mongoose silently strips fields not declared in the schema (e.g., `backgroundUrl` or `layout.roleLabel` in `CertificateTemplate`). Always declare new fields in the schema, and keep the `if (process.env.NODE_ENV === 'development') delete mongoose.models.<Name>;` pattern when editing schemas.
 2. **Certificate Snapshot Freeze:** Custom certificates store a `templateSnapshot` on `CertificateRecord` at issuance/re-import time so editing or deleting a template never alters already-issued certificates.
-3. **Registration Popup Behavior:** `RegistrationPopup` fetches `/api/announcements?active=true`. If `googleFormLink` is set, it links externally; if empty, it routes to `/register` (with `?event=<linkedEvent>` if set).
+3. **Registration Popup Behavior:** `RegistrationPopup` reads active upcoming events from `/api/events` (`registration.enabled && registration.showPopup` and before `deadline`), falling back to legacy `/api/announcements?active=true` only if no event popup is active.
 4. **Disabled Features (Do Not Re-enable Unprompted):** `AggregateCalcWrapper` on `/` and `Posters` nav link in `AdminLayout.jsx` are intentionally commented out.
 5. **UTC Dates for Chapters:** `src/lib/chapters.js` reads UTC calendar parts (`getUTCFullYear`, `getUTCMonth`) so timezone shifts don't move August items into the previous academic session.
 

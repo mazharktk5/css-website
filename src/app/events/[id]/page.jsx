@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Calendar, Clock, MapPin, Users, ArrowLeft, Tag, ChevronRight } from "lucide-react";
+import { Calendar, Clock, MapPin, Users, ArrowLeft, ArrowRight, ExternalLink, Tag, ChevronRight } from "lucide-react";
 
 export default function EventDetailPage() {
     const { id } = useParams();
@@ -226,9 +226,39 @@ export default function EventDetailPage() {
                             )}
                         </div>
 
+                        {event.status === "upcoming" &&
+                            event.registration?.enabled &&
+                            (!event.registration.deadline || new Date(event.registration.deadline) >= new Date()) && (() => {
+                                const isExternal =
+                                    event.registration.mode === "external" &&
+                                    !!event.registration.externalLink;
+                                const href = isExternal
+                                    ? event.registration.externalLink
+                                    : `/register?event=${event._id}`;
+                                return (
+                                    <a
+                                        href={href}
+                                        target={isExternal ? "_blank" : undefined}
+                                        rel={isExternal ? "noopener noreferrer" : undefined}
+                                        className="w-full mt-4 inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#1e3a8a] text-white rounded-xl text-sm font-bold hover:bg-[#163172] transition shadow-lg shadow-[#1e3a8a]/20"
+                                    >
+                                        Register Now
+                                        {isExternal ? (
+                                            <ExternalLink className="w-4 h-4" />
+                                        ) : (
+                                            <ArrowRight className="w-4 h-4" />
+                                        )}
+                                    </a>
+                                );
+                            })()}
+
                         <button
                             onClick={() => router.back()}
-                            className="w-full mt-4 inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#1e3a8a] text-white rounded-xl text-sm font-semibold hover:bg-[#163172] transition"
+                            className={`w-full mt-3 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold transition ${
+                                event.status === "upcoming" && event.registration?.enabled
+                                    ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                                    : "bg-[#1e3a8a] text-white hover:bg-[#163172]"
+                            }`}
                         >
                             <ArrowLeft className="w-4 h-4" />
                             Back to Events
