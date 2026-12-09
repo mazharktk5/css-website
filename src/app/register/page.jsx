@@ -40,6 +40,7 @@ export default function RegisterPage() {
     const [serverError, setServerError] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [done, setDone] = useState(false);
+    const [closedReason, setClosedReason] = useState("");
 
     useEffect(() => {
         const id = new URLSearchParams(window.location.search).get("event");
@@ -47,7 +48,17 @@ export default function RegisterPage() {
         setEventId(id);
         fetch(`/api/events/${encodeURIComponent(id)}`)
             .then((r) => (r.ok ? r.json() : null))
-            .then((ev) => { if (ev?.title) setEventTitle(ev.title); })
+            .then((ev) => {
+                if (!ev) return;
+                if (ev.title) setEventTitle(ev.title);
+                if (ev.status === "upcoming" && ev.registration) {
+                    if (!ev.registration.enabled) {
+                        setClosedReason("Registration for this event is currently closed.");
+                    } else if (ev.registration.deadline && new Date(ev.registration.deadline) < new Date()) {
+                        setClosedReason("The registration deadline for this event has passed.");
+                    }
+                }
+            })
             .catch(() => { /* generic form without title */ });
     }, []);
 
@@ -153,7 +164,24 @@ export default function RegisterPage() {
                             </div>
                         </div>
 
-                        {done ? (
+                        {closedReason ? (
+                            <div className="px-6 sm:px-8 py-12 text-center">
+                                <div className="w-14 h-14 mx-auto mb-5 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
+                                    <AlertCircle className="w-7 h-7" />
+                                </div>
+                                <h2 className="text-xl font-black text-slate-900">Registration Closed</h2>
+                                <p className="text-sm text-slate-500 mt-2 max-w-sm mx-auto leading-relaxed">
+                                    {closedReason}
+                                </p>
+                                <Link
+                                    href={eventId ? `/events/${eventId}` : "/events"}
+                                    className="mt-6 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#1e3a8a] hover:bg-[#163172] text-white font-bold text-sm transition"
+                                >
+                                    <ArrowLeft className="w-4 h-4" />
+                                    Back to Event
+                                </Link>
+                            </div>
+                        ) : done ? (
                             /* ── Success state ── */
                             <div className="px-6 sm:px-8 py-9 text-center">
                                 <div className="relative w-20 h-20 mx-auto mb-6">

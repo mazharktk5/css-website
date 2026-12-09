@@ -3,11 +3,25 @@ import dbConnect from "@/lib/mongodb";
 import Event from "@/models/Event";
 import { verifyAuth, unauthorized } from "@/lib/auth";
 
-// GET events with pagination (public)
-export async function GET(request) {
+// GET events (public) — Upcoming pinned first (soonest date, then newest),
+// followed by Past events sorted newest date -> oldest.
+export async function GET() {
     try {
         await dbConnect();
-        const events = await Event.find({}).sort({ date: -1 });
+        const events = await Event.find({}).lean();
+        events.sort((a, b) => {
+            const aUp = a.status === "upcoming";
+            const bUp = b.status === "upcoming";
+            if (aUp !== bUp) return aUp ? -1 : 1;
+            if (aUp) {
+                if (a.date && b.date) return a.date.localeCompare(b.date);
+                if (a.date) return -1;
+                if (b.date) return 1;
+                return new Date(b.createdAt) - new Date(a.createdAt);
+            }
+            if (a.date && b.date && a.date !== b.date) return b.date.localeCompare(a.date);
+            return new Date(b.createdAt) - new Date(a.createdAt);
+        });
         return NextResponse.json(events);
     } catch (error) {
         return NextResponse.json({ error: "Failed to fetch events" }, { status: 500 });
