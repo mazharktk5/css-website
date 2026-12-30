@@ -39,6 +39,12 @@ const CertificateTemplateSchema = new mongoose.Schema({
             size: { type: Number, default: 0.022 },
         },
         signatures: { type: [SignatureSlotSchema], default: [] },
+        // Verification QR: x, y are its centre and size its width, as fractions.
+        qr: {
+            x: { type: Number, default: 0.085 },
+            y: { type: Number, default: 0.82 },
+            size: { type: Number, default: 0.07 },
+        },
         // Draggable role caption under the right signature (e.g. "Patron").
         // MUST be declared in the schema: mongoose strict mode silently
         // strips unknown layout keys on save (same trap as backgroundUrl).

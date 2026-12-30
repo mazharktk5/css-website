@@ -270,6 +270,7 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                         rightSignatureName="Dr Waheed ur Rehman"
                         rightSignatureRole="Patron"
                         leadSignatureUrl=""
+                        code="CSS-2026-PREVIEW2"
                         templateSnapshot={{ backgroundUrl, layout: L }}
                         isPreview={true}
                         onReady={noop}
@@ -412,6 +413,22 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                         </span>
                         <span className="text-xs text-gray-500">% of image</span>
                     </label>
+                </div>
+
+                {/* Verification QR */}
+                <div className="space-y-2 bg-white/[0.03] border border-white/[0.06] rounded-xl p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Verification QR position</p>
+                    {[["x", "Left / right", 0.05, 0.95], ["y", "Up / down", 0.05, 0.93], ["size", "Size", 0.05, 0.16]].map(([key, label, min, max]) => (
+                        <label key={key} className="flex items-center gap-3 text-xs text-gray-400">
+                            <span className="w-24 uppercase tracking-wider text-gray-500 text-[10px]">{label}</span>
+                            <input
+                                type="range" min={min} max={max} step="0.005"
+                                value={L.qr?.[key] ?? { x: 0.085, y: 0.82, size: 0.07 }[key]}
+                                onChange={(e) => patch("qr", { [key]: Number(e.target.value) })}
+                                className="flex-1 accent-blue-500"
+                            />
+                        </label>
+                    ))}
                 </div>
 
                 {/* Signature slots */}

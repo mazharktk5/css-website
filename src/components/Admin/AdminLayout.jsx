@@ -26,6 +26,7 @@ const navItems = [
     { name: "Gallery", href: "/admin/gallery", icon: Image },
     { name: "Team", href: "/admin/team", icon: Users },
     { name: "Certificates", href: "/admin/certificates", icon: FileCheck },
+    { name: "Signatories", href: "/admin/signatories", icon: Users },
     // { name: "Posters", href: "/admin/posters", icon: Flag }, // disabled
 ];
 
