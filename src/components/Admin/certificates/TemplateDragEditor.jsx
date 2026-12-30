@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Eye, Move } from "lucide-react";
 import ImageUpload from "@/components/Admin/ImageUpload";
 import CustomCertificateCanvas from "@/components/Certificates/CustomCertificateCanvas";
+import { FONTS, familyOf } from "@/lib/certificates/style";
+import { fillPlaceholders, toRuns } from "@/lib/certificates/text.mjs";
 
 const SAMPLE = {
     fullName: "Qazi Farhan Ahmad",
@@ -12,6 +14,9 @@ const SAMPLE = {
 };
 
 const noop = () => {};
+
+const SAMPLE_VALUES = { name: SAMPLE.fullName, event: "Intro to AI", speaker: "Dr. Ayesha Khan" };
+const NAME_SHIFT = { left: "0%", center: "-50%", right: "-100%" };
 
 const clamp01 = (v) => Math.min(0.98, Math.max(0.02, v));
 
@@ -127,6 +132,7 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
     });
 
     const namePx = L.name.size * boxW;
+    const sampleDescription = fillPlaceholders(L.description?.text || SAMPLE.description, SAMPLE_VALUES);
     const descPx = (L.description?.size ?? 0.022) * boxW;
     const descLineH = (L.description?.lineHeight ?? 0.038) * boxH;
 
@@ -163,11 +169,11 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                             style={{
                                 left: `${L.name.x * 100}%`,
                                 top: `${L.name.y * 100}%`,
-                                transform: "translate(-50%, -100%)",
+                                transform: `translate(${NAME_SHIFT[L.name.align || "center"]}, -100%)`,
                                 fontSize: `${namePx}px`,
                                 fontWeight: L.name.weight === "bold" ? 700 : 400,
-                                color: "#1e293b",
-                                fontFamily: "'Poppins', sans-serif",
+                                color: L.name.color || "#1e293b",
+                                fontFamily: familyOf(L.name.font),
                                 whiteSpace: "nowrap",
                                 lineHeight: 1.1,
                             }}
@@ -189,13 +195,13 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                                     fontSize: `${descPx}px`,
                                     lineHeight: `${descLineH}px`,
                                     fontWeight: 500,
-                                    color: "#334155",
-                                    fontFamily: "'Poppins', sans-serif",
-                                    textAlign: "center",
+                                    color: L.description.color || "#334155",
+                                    fontFamily: familyOf(L.description.font),
+                                    textAlign: L.description.align || "center",
                                 }}
                                 title="Drag to position the description"
                             >
-                                {SAMPLE.description}
+                                {toRuns(sampleDescription).map((r, i) => <span key={i} style={{ fontWeight: r.bold ? 700 : 500 }}>{r.word} </span>)}
                             </div>
                         )}
 
@@ -264,7 +270,7 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                     </p>
                     <CustomCertificateCanvas
                         fullName={SAMPLE.fullName}
-                        description={L.description?.enabled === false ? "" : SAMPLE.description}
+                        description={L.description?.enabled === false ? "" : sampleDescription}
                         leftSignatureName="Mazhar Ahmad"
                         presidentSignatureUrl="/images/signature/president_mazhar.jpeg"
                         rightSignatureName="Dr Waheed ur Rehman"
@@ -412,6 +418,35 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                             />
                         </span>
                         <span className="text-xs text-gray-500">% of image</span>
+                    </label>
+                </div>
+
+                {/* Look of the text blocks */}
+                <div className="space-y-3 bg-white/[0.03] border border-white/[0.06] rounded-xl p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Fonts, alignment and colour</p>
+                    {[["name", "Name", "#1e293b"], ["description", "Description", "#334155"]].map(([part, label, color]) => (
+                        <div key={part} className="flex flex-wrap items-center gap-2 text-xs text-gray-400">
+                            <span className="w-24 uppercase tracking-wider text-gray-500 text-[10px]">{label}</span>
+                            <select aria-label={`${label} font`} value={L[part]?.font || "sans"} onChange={(e) => patch(part, { font: e.target.value })}
+                                className="bg-gray-900 border border-white/[0.08] rounded-lg px-2 py-1.5 text-white">
+                                {Object.entries(FONTS).map(([value, f]) => <option key={value} value={value}>{f.label}</option>)}
+                            </select>
+                            <select aria-label={`${label} alignment`} value={L[part]?.align || "center"} onChange={(e) => patch(part, { align: e.target.value })}
+                                className="bg-gray-900 border border-white/[0.08] rounded-lg px-2 py-1.5 text-white">
+                                <option value="left">Left</option>
+                                <option value="center">Centre</option>
+                                <option value="right">Right</option>
+                            </select>
+                            <input type="color" aria-label={`${label} colour`} value={L[part]?.color || color}
+                                onChange={(e) => patch(part, { color: e.target.value })} className="w-9 h-8 bg-transparent" />
+                        </div>
+                    ))}
+                    <label className="block space-y-1 text-xs text-gray-400">
+                        <span className="uppercase tracking-wider text-gray-500 text-[10px]">Default description for this design</span>
+                        <textarea rows="4" value={L.description?.text || ""} onChange={(e) => patch("description", { text: e.target.value })}
+                            placeholder="for completing {Event Name} arranged by **Computing Students Society**, conducted by {Speaker Name}."
+                            className="w-full bg-white/[0.05] border border-white/[0.08] rounded-lg px-3 py-2 text-white" />
+                        <span className="block text-gray-500">{"{Name}, {Event Name} and {Speaker Name} are filled in automatically. **stars** make text bold."}</span>
                     </label>
                 </div>
 

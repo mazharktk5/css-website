@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { drawQr } from "@/lib/certificates/qr";
+import { toRuns, fillPlaceholders } from "@/lib/certificates/text.mjs";
+import { familyOf, lineStart } from "@/lib/certificates/style";
 
 // Renders a special / collaboration certificate from a template snapshot
 // stored ON the record (see CertificateRecord.templateSnapshot). The static
@@ -93,61 +95,36 @@ export default function CustomCertificateCanvas({
             return out;
         };
 
-        // Quote-aware word wrapping (mirrors CertificateCanvas behaviour)
-        const drawWrappedText = (text, x, y, maxWidth, lineHeight, fontPx) => {
-            const words = String(text).split(" ");
-            let currentY = y;
+        // Word wrapping with bold runs ("quoted" or **starred** words)
+        const drawWrappedText = (text, x, y, maxWidth, lineHeight, fontPx, align, family) => {
+            const setFont = (bold) => { ctx.font = `${bold ? "bold" : "500"} ${fontPx}px ${family}`; };
+            const widthOf = (run) => { setFont(run.bold); return ctx.measureText(run.word + " ").width; };
 
-            const setFont = (isBold) => {
-                ctx.font = isBold
-                    ? `bold ${fontPx}px 'Poppins', sans-serif`
-                    : `500 ${fontPx}px 'Poppins', sans-serif`;
-            };
-
-            const flush = (line, startInside) => {
-                let totalWidth = 0;
-                let currentInside = startInside;
-                line.forEach(word => {
-                    const hasQuote = (word.match(/"/g) || []).length;
-                    setFont(currentInside || word.includes('"'));
-                    totalWidth += ctx.measureText(word + " ").width;
-                    if (hasQuote % 2 !== 0) currentInside = !currentInside;
-                });
-                let startX = x - (totalWidth - ctx.measureText(" ").width) / 2;
-                currentInside = startInside;
-                line.forEach((word) => {
-                    const hasQuote = (word.match(/"/g) || []).length;
-                    setFont(currentInside || word.includes('"'));
-                    ctx.textAlign = "left";
-                    ctx.fillText(word, startX, currentY);
-                    startX += ctx.measureText(word + " ").width;
-                    if (hasQuote % 2 !== 0) currentInside = !currentInside;
-                });
-                currentY += lineHeight;
-            };
-
-            let lineInside = false;
-            const currentLineWords = [];
-            words.forEach((word) => {
-                const hasQuote = (word.match(/"/g) || []).length;
-                setFont(lineInside || word.includes('"'));
-                const wordWidth = ctx.measureText(word + " ").width;
-                const currentLineWidth = currentLineWords.reduce(
-                    (acc, w) => acc + ctx.measureText(w + " ").width, 0
-                );
-                if (currentLineWidth + wordWidth > maxWidth && currentLineWords.length > 0) {
-                    flush(currentLineWords, lineInside);
-                    currentLineWords.forEach(w => {
-                        const qCount = (w.match(/"/g) || []).length;
-                        if (qCount % 2 !== 0) lineInside = !lineInside;
-                    });
-                    currentLineWords.length = 0;
-                    currentLineWords.push(word);
-                } else {
-                    currentLineWords.push(word);
+            const lines = [];
+            let line = [];
+            let width = 0;
+            for (const run of toRuns(text)) {
+                const w = widthOf(run);
+                if (line.length && width + w > maxWidth) {
+                    lines.push(line);
+                    line = [];
+                    width = 0;
                 }
+                line.push(run);
+                width += w;
+            }
+            if (line.length) lines.push(line);
+
+            ctx.textAlign = "left";
+            lines.forEach((runs, i) => {
+                const total = runs.reduce((sum, run) => sum + widthOf(run), 0) - ctx.measureText(" ").width;
+                let startX = lineStart(align, x, maxWidth, total);
+                runs.forEach((run) => {
+                    const w = widthOf(run);
+                    ctx.fillText(run.word, startX, y + i * lineHeight);
+                    startX += w;
+                });
             });
-            if (currentLineWords.length > 0) flush(currentLineWords, lineInside);
         };
 
         const render = async () => {
@@ -157,6 +134,8 @@ export default function CustomCertificateCanvas({
             await Promise.all([
                 document.fonts.load("bold 80px 'Poppins'").catch(() => {}),
                 document.fonts.load("500 40px 'Poppins'").catch(() => {}),
+                ...[layout.name?.font, layout.description?.font].flatMap((font) =>
+                    [400, 700].map((w) => document.fonts.load(`${w} 40px ${familyOf(font)}`).catch(() => {}))),
             ]);
 
             const sigSlots = Array.isArray(layout.signatures) ? layout.signatures : [];
@@ -209,9 +188,10 @@ export default function CustomCertificateCanvas({
             // bottom — reproduce that exactly so render = editor placement.
             const nameCfg = layout.name || {};
             const nameSize = Math.round((nameCfg.size ?? 0.055) * W);
-            ctx.textAlign = "center";
-            ctx.fillStyle = "#1e293b";
-            ctx.font = `${nameCfg.weight || "bold"} ${nameSize}px 'Poppins', sans-serif`;
+            // x is the left edge, centre or right edge, following the alignment
+            ctx.textAlign = nameCfg.align || "center";
+            ctx.fillStyle = nameCfg.color || "#1e293b";
+            ctx.font = `${nameCfg.weight || "bold"} ${nameSize}px ${familyOf(nameCfg.font)}`;
             const nameBaseline = (nameCfg.y ?? 0.45) * H - 0.2 * nameSize;
             ctx.fillText(fullName || "", (nameCfg.x ?? 0.5) * W, nameBaseline);
 
@@ -225,14 +205,16 @@ export default function CustomCertificateCanvas({
                 const descLineH = (descCfg.lineHeight ?? 0.038) * H;
                 const firstBaseline =
                     (descCfg.y ?? 0.56) * H + descLineH / 2 - 0.65 * descSize;
-                ctx.fillStyle = "#334155";
+                ctx.fillStyle = descCfg.color || "#334155";
                 drawWrappedText(
-                    description,
+                    fillPlaceholders(description, { name: fullName }),
                     (descCfg.x ?? 0.5) * W,
                     firstBaseline,
                     (descCfg.maxWidth ?? 0.65) * W,
                     descLineH,
-                    descSize
+                    descSize,
+                    descCfg.align,
+                    familyOf(descCfg.font)
                 );
             }
 
