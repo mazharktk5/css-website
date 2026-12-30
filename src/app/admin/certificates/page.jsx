@@ -5,6 +5,9 @@ import AdminLayout from "@/components/Admin/AdminLayout";
 import { Upload, Trash2, Search, FileText, Download, CheckCircle, XCircle, AlertCircle, Trophy, Pencil, X } from "lucide-react";
 import ConfirmModal from "@/components/Admin/ConfirmModal";
 import ImageUpload from "@/components/Admin/ImageUpload";
+import SignatoryPicker from "@/components/Admin/certificates/SignatoryPicker";
+import { readRecipients, skippedNote } from "@/lib/certificates/readRecipients";
+import { fillPlaceholders, needsSpeaker } from "@/lib/certificates/text.mjs";
 import TemplateManager from "@/components/Admin/certificates/TemplateManager";
 
 export default function AdminCertificates() {
@@ -76,11 +79,29 @@ export default function AdminCertificates() {
     const [rightSignature, setRightSignature] = useState("");
     const [leadSignatureUrl, setLeadSignatureUrl] = useState("");
 
+    const [speakerName, setSpeakerName] = useState("");
+    const [tab, setTab] = useState("session");
+    const [designs, setDesigns] = useState([]);
+    const [designKey, setDesignKey] = useState("");
+
+    useEffect(() => {
+        fetch("/api/certificate-templates", { headers: { Authorization: `Bearer ${localStorage.getItem("admin_token")}` } })
+            .then((res) => (res.ok ? res.json() : []))
+            .then(setDesigns)
+            .catch(() => {});
+    }, []);
+
+    // What was typed, else the wording saved with the chosen (or default) design
+    const design = designs.find((t) => (designKey ? t.key === designKey : t.isDefault));
+    const defaultWording = design?.layout?.description?.text || "";
+    const wording = description.trim() || defaultWording;
+    const missingDetails = !eventTitle || !wording || (needsSpeaker(wording) && !speakerName.trim());
+
     const handleFileUpload = async (e) => {
         const file = e.target.files[0];
         if (!file) return;
 
-        if (!eventTitle || !description) {
+        if (missingDetails) {
             setStatus({ type: "error", message: "Please fill in required details (Title and Description) before uploading." });
             return;
         }
@@ -88,69 +109,65 @@ export default function AdminCertificates() {
         setImporting(true);
         setStatus(null);
 
-        const reader = new FileReader();
-        reader.onload = async (event) => {
-            try {
-                const text = event.target.result;
-                const rows = text.split("\n").filter(row => row.trim());
+        try {
+            const { recipients, errors } = await readRecipients(file);
+            const records = recipients.map(({ name, email }) => ({
+                fullName: name,
+                email,
+                eventName: eventTitle.trim(),
+                description: fillPlaceholders(wording, { event: eventTitle.trim(), speaker: speakerName.trim() }),
+                rightSignatureName: rightSignature.trim(),
+                rightSignatureRole: roleLead.trim(),
+                leadSignatureUrl,
+                templateKey: designKey,
+            }));
 
-                const headerRow = rows[0].split(",").map(h => h.trim().toLowerCase());
-                const emailIdx = headerRow.findIndex(h => h.includes("email"));
-                const nameIdx = headerRow.findIndex(h => h.includes("name") || h.includes("full"));
+            const res = await fetch("/api/certificates", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({ records }),
+            });
 
-                if (emailIdx === -1 || nameIdx === -1) {
-                    throw new Error("Could not find 'Name' or 'Email' columns in CSV.");
-                }
-
-                const dataRows = rows.slice(1);
-                const formattedRecords = dataRows.map(row => {
-                    const cols = row.split(",").map(c => c.trim());
-                    const name = cols[nameIdx];
-                    const email = cols[emailIdx];
-
-                    if (!name || !email) return null;
-
-                    return {
-                        fullName: name,
-                        email: email.toLowerCase(),
-                        eventName: eventTitle.trim(),
-                        description: description.trim(),
-                        rightSignatureName: rightSignature.trim(),
-                        rightSignatureRole: roleLead.trim(),
-                        leadSignatureUrl: leadSignatureUrl,
-                    };
-                }).filter(Boolean);
-
-                if (formattedRecords.length === 0) {
-                    throw new Error("No valid data rows found in CSV. Check your columns.");
-                }
-
-                const res = await fetch("/api/certificates", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`
-                    },
-                    body: JSON.stringify({ records: formattedRecords }),
-                });
-
-                if (res.ok) {
-                    setStatus({ type: "success", message: `${formattedRecords.length} records imported successfully!` });
-                    setEventTitle("");
-                    setDescription("");
-                    setRightSignature("");
-                    setLeadSignatureUrl("");
-                    fetchBatches();
-                } else {
-                    const error = await res.json();
-                    setStatus({ type: "error", message: error.error || "Failed to import records", details: error.details });
-                }
-            } catch (err) {
-                setStatus({ type: "error", message: err.message || "Error parsing CSV file." });
+            if (res.ok) {
+                setStatus({ type: "success", message: `${records.length} records imported successfully!${skippedNote(errors)}` });
+                setEventTitle("");
+                setSpeakerName("");
+                setDescription("");
+                setRightSignature("");
+                setRoleLead("");
+                setLeadSignatureUrl("");
+                fetchBatches();
+            } else {
+                const error = await res.json();
+                setStatus({ type: "error", message: error.error || "Failed to import records" });
             }
-            setImporting(false);
-        };
-        reader.readAsText(file);
+        } catch (err) {
+            setStatus({ type: "error", message: err.message || "Could not read the file." });
+        }
+        setImporting(false);
+        e.target.value = "";
+    };
+
+    // ── Session batch edit ──
+    const [editBatch, setEditBatch] = useState(null);
+
+    const saveBatch = async () => {
+        const res = await fetch("/api/certificates", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ eventName: editBatch._id, type: "session", updates: editBatch }),
+        });
+        const data = await res.json();
+        setStatus(res.ok
+            ? { type: "success", message: `Batch updated: ${data.modifiedCount} certificate(s).` }
+            : { type: "error", message: data.error || "Failed to update batch" });
+        if (res.ok) {
+            setEditBatch(null);
+            fetchBatches();
+        }
     };
 
     const handleDelete = (eventName) => {
@@ -338,6 +355,30 @@ export default function AdminCertificates() {
     return (
         <AdminLayout>
             <div className="space-y-6">
+                <div role="tablist" aria-label="Certificate sections" className="flex flex-wrap gap-2 border-b border-white/[0.06] pb-4">
+                    {[["session", "Session certificates"], ["kahoot", "Kahoot winners"], ["designs", "Designs / Templates"]].map(([key, label]) => (
+                        <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+                            className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${tab === key ? "bg-blue-600 text-white" : "bg-white/[0.04] text-gray-400 hover:text-white"}`}>
+                            {label}
+                        </button>
+                    ))}
+                </div>
+
+                {/* Status Message */}
+                {status && (
+                    <div className={`p-4 rounded-xl flex items-start gap-3 border ${status.type === "success"
+                        ? "bg-green-500/10 border-green-500/20 text-green-400"
+                        : "bg-red-500/10 border-red-500/20 text-red-400"
+                        }`}>
+                        {status.type === "success" ? <CheckCircle className="w-5 h-5 mt-0.5" /> : <XCircle className="w-5 h-5 mt-0.5" />}
+                        <div>
+                            <p className="text-sm font-bold">{status.type === "success" ? "Success" : "Error"}</p>
+                            <p className="text-xs opacity-80">{status.message}</p>
+                        </div>
+                    </div>
+                )}
+
+                <div className={tab === "session" ? "space-y-6" : "hidden"}>
                 {/* Header */}
                 <div className="flex flex-col gap-6">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -347,10 +388,10 @@ export default function AdminCertificates() {
                         </div>
 
                         <div className="flex items-center gap-3">
-                            <label className={`flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-blue-600/20 text-sm cursor-pointer ${(!eventTitle || !description) ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                            <label className={`flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-blue-600/20 text-sm cursor-pointer ${missingDetails ? 'opacity-50 cursor-not-allowed' : ''}`}>
                                 <Upload className="w-4 h-4" />
-                                {importing ? "Importing..." : "Upload CSV"}
-                                <input type="file" accept=".csv" onChange={handleFileUpload} className="hidden" disabled={importing || !eventTitle || !description} />
+                                {importing ? "Importing..." : "Upload Excel / CSV"}
+                                <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFileUpload} className="hidden" disabled={importing || missingDetails} />
                             </label>
                         </div>
                     </div>
@@ -367,16 +408,31 @@ export default function AdminCertificates() {
                                 className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all font-medium"
                             />
                         </div>
+                        <div className="md:col-span-2 lg:col-span-3 space-y-2">
+                            <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Certificate Design <button type="button" onClick={() => setTab("designs")} className="normal-case tracking-normal text-blue-400">(add or edit designs)</button></label>
+                            <select aria-label="Certificate Design" value={designKey} onChange={(e) => setDesignKey(e.target.value)}
+                                className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50">
+                                <option value="" className="bg-gray-900">{designs.find((t) => t.isDefault) ? `Default: ${designs.find((t) => t.isDefault).name}` : "Default: original design"}</option>
+                                {designs.filter((t) => t.enabled !== false && !t.isDefault).map((t) => <option key={t.key} value={t.key} className="bg-gray-900">{t.name}</option>)}
+                            </select>
+                        </div>
                         <div className="md:col-span-2 lg:col-span-2 space-y-2">
                             <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Certificate Description / Main Text</label>
                             <textarea
                                 rows="3"
-                                placeholder='for attending the Session: "...", conducted by ..., organized by ...'
+                                placeholder={defaultWording || 'for attending the Session: "...", conducted by ..., organized by ...'}
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                                 className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all font-medium resize-none"
                             />
                         </div>
+                        {needsSpeaker(wording) && (
+                            <div className="space-y-2">
+                                <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Speaker Name</label>
+                                <input type="text" aria-label="Speaker Name" value={speakerName} onChange={(e) => setSpeakerName(e.target.value)}
+                                    className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
+                            </div>
+                        )}
                         <div className="space-y-2">
                             <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Signatory Name (Lead / Patron)</label>
                             <input
@@ -405,6 +461,10 @@ export default function AdminCertificates() {
                         </div>
 
                         <div className="md:col-span-2 lg:col-span-3">
+                            <SignatoryPicker onPick={(s) => { setRightSignature(s.name); setRoleLead(s.title); setLeadSignatureUrl(s.signatureUrl); }} />
+                        </div>
+
+                        <div className="md:col-span-2 lg:col-span-3">
                             <ImageUpload
                                 label="Lead / Organizer Signature (Overrides Auto-Match)"
                                 value={leadSignatureUrl}
@@ -420,16 +480,23 @@ export default function AdminCertificates() {
                     </div>
                 </div>
 
-                {/* Status Message */}
-                {status && (
-                    <div className={`p-4 rounded-xl flex items-start gap-3 border ${status.type === "success"
-                        ? "bg-green-500/10 border-green-500/20 text-green-400"
-                        : "bg-red-500/10 border-red-500/20 text-red-400"
-                        }`}>
-                        {status.type === "success" ? <CheckCircle className="w-5 h-5 mt-0.5" /> : <XCircle className="w-5 h-5 mt-0.5" />}
-                        <div>
-                            <p className="text-sm font-bold">{status.type === "success" ? "Success" : "Error"}</p>
-                            <p className="text-xs opacity-80">{status.message}</p>
+                {editBatch && (
+                    <div className="bg-white/[0.03] border border-blue-500/20 p-6 rounded-2xl space-y-4">
+                        <h3 className="text-sm font-bold text-white">Edit batch: <span className="text-blue-300">{editBatch._id}</span></h3>
+                        <textarea rows="3" aria-label="Description" value={editBatch.description}
+                            onChange={(e) => setEditBatch({ ...editBatch, description: e.target.value })}
+                            className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white" />
+                        <SignatoryPicker onPick={(s) => setEditBatch({ ...editBatch, rightSignatureName: s.name, rightSignatureRole: s.title, leadSignatureUrl: s.signatureUrl })} />
+                        <div className="grid md:grid-cols-2 gap-4">
+                            {[["rightSignatureName", "Signatory name"], ["rightSignatureRole", "Role label"]].map(([key, label]) => (
+                                <input key={key} aria-label={label} placeholder={label} value={editBatch[key]}
+                                    onChange={(e) => setEditBatch({ ...editBatch, [key]: e.target.value })}
+                                    className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white" />
+                            ))}
+                        </div>
+                        <div className="flex gap-3">
+                            <button onClick={saveBatch} className="bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-xl text-sm">Save batch</button>
+                            <button onClick={() => setEditBatch(null)} className="text-gray-400 text-sm">Cancel</button>
                         </div>
                     </div>
                 )}
@@ -505,6 +572,12 @@ export default function AdminCertificates() {
                                             </td>
                                             <td className="px-6 py-4 text-right">
                                                 <button
+                                                    onClick={() => setEditBatch({ _id: batch._id, description: batch.description || "", rightSignatureName: batch.rightSignatureName || "", rightSignatureRole: batch.rightSignatureRole || "", leadSignatureUrl: batch.leadSignatureUrl || "" })}
+                                                    className="p-2 rounded-lg hover:bg-blue-500/10 text-gray-400 hover:text-blue-400 transition-colors text-xs font-bold ml-auto block"
+                                                >
+                                                    Edit Batch
+                                                </button>
+                                                <button
                                                     onClick={() => handleDelete(batch._id)}
                                                     className="p-2 rounded-lg hover:bg-red-500/10 text-gray-400 hover:text-red-400 transition-colors flex items-center gap-2 text-xs font-bold ml-auto"
                                                 >
@@ -533,8 +606,10 @@ export default function AdminCertificates() {
                     </div>
                 </div>
 
+                </div>
+
                 {/* ── KAHOOT WINNERS SECTION ─────────────────────────────────────────── */}
-                <div className="pt-6 border-t border-white/[0.06]">
+                <div className={tab === "kahoot" ? "" : "hidden"}>
                     <div className="flex items-center gap-3 mb-6">
                         <div className="w-8 h-8 bg-yellow-500/10 rounded-xl flex items-center justify-center">
                             <Trophy className="w-4 h-4 text-yellow-400" />
@@ -828,9 +903,11 @@ export default function AdminCertificates() {
                         </div>
                     )}
 
-                    {/* ── SPECIAL EVENT / COLLABORATION TEMPLATES ────────────── */}
-                    <TemplateManager />
+                </div>
 
+                {/* ── SPECIAL EVENT / COLLABORATION TEMPLATES ────────────── */}
+                <div className={tab === "designs" ? "" : "hidden"}>
+                    <TemplateManager onTemplatesChange={setDesigns} />
                 </div>
             </div>
 

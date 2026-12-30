@@ -17,6 +17,8 @@ const CertificateRecordSchema = new mongoose.Schema({
     // Frozen copy of the template layout at (re)import time so editing or
     // deleting the template never changes already-issued certificates.
     templateSnapshot: { type: mongoose.Schema.Types.Mixed },
+    // Verification code behind the QR. Only certificates issued since codes existed have one.
+    code: { type: String, unique: true, sparse: true },
     // Kahoot-specific fields
     type: { type: String, enum: ["session", "kahoot", "custom"], default: "session" },
     position: { type: Number },       // 1, 2, or 3 (kahoot winners only)

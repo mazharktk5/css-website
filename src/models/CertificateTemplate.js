@@ -22,12 +22,19 @@ const CertificateTemplateSchema = new mongoose.Schema({
     // templates without their background and broke rendering.
     backgroundUrl: { type: String, required: true },
     enabled: { type: Boolean, default: true },
+    // The design used for newly issued session certificates (at most one).
+    isDefault: { type: Boolean, default: false },
     layout: {
         name: {
             x: { type: Number, default: 0.5 },
             y: { type: Number, default: 0.45 },
             size: { type: Number, default: 0.055 }, // fraction of canvas width
             weight: { type: String, default: "bold" },
+            // Longer names shrink to fit this fraction of the width.
+            maxWidth: { type: Number, default: 0.8 },
+            align: { type: String, default: "center" },
+            font: { type: String, default: "sans" },
+            color: { type: String, default: "#1e293b" },
         },
         description: {
             // null/false-ish layout disables the description overlay
@@ -37,8 +44,29 @@ const CertificateTemplateSchema = new mongoose.Schema({
             maxWidth: { type: Number, default: 0.65 },
             lineHeight: { type: Number, default: 0.038 }, // fraction of canvas height
             size: { type: Number, default: 0.022 },
+            align: { type: String, default: "center" },
+            font: { type: String, default: "sans" },
+            color: { type: String, default: "#334155" },
+            // Default wording offered at issue time; may use placeholders.
+            text: { type: String, default: "" },
         },
         signatures: { type: [SignatureSlotSchema], default: [] },
+        // Partner / collaboration logos: x, y centre and width, as fractions.
+        logos: {
+            type: [new mongoose.Schema({
+                imageUrl: { type: String, default: "" },
+                x: { type: Number, default: 0.5 },
+                y: { type: Number, default: 0.12 },
+                width: { type: Number, default: 0.1 },
+            }, { _id: false })],
+            default: [],
+        },
+        // Verification QR: x, y are its centre and size its width, as fractions.
+        qr: {
+            x: { type: Number, default: 0.085 },
+            y: { type: Number, default: 0.82 },
+            size: { type: Number, default: 0.07 },
+        },
         // Draggable role caption under the right signature (e.g. "Patron").
         // MUST be declared in the schema: mongoose strict mode silently
         // strips unknown layout keys on save (same trap as backgroundUrl).

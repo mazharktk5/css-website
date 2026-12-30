@@ -3,6 +3,8 @@ import dbConnect from "@/lib/mongodb";
 import CertificateRecord from "@/models/CertificateRecord";
 import CertificateTemplate from "@/models/CertificateTemplate";
 import { verifyAuth, unauthorized } from "@/lib/auth";
+import { generateCode } from "@/lib/certificates/code.mjs";
+import { designForNew, pickTemplate } from "@/lib/certificates/defaults.mjs";
 
 // Public: Find certificates by email
 // Admin: If auth is provided and no email, returns aggregated event batches
@@ -121,8 +123,16 @@ templates.forEach(t => {
             }
         }
 
+        const designs = (await CertificateTemplate.find({ enabled: { $ne: false } })).map((t) => t.toObject());
+        let chosenDesigns;
+        try {
+            chosenDesigns = records.map((r) => ((r.type || "session") === "session" ? pickTemplate(r, designs) : null));
+        } catch (error) {
+            return NextResponse.json({ error: error.message }, { status: 400 });
+        }
+
         // Prepare bulk operations for Upsert
-        const ops = records.map(reg => {
+        const ops = records.map((reg, index) => {
             // No specific lead → default signature pair: President stays
             // stamped left; blank role resolves to Patron (Dr Waheed ur
             // Rehman) on the right via the smart-match keyword.
@@ -155,6 +165,8 @@ templates.forEach(t => {
             // Stamp ONLY brand-new records with the current president so
             // certificates issued under previous presidents keep theirs.
             const onInsert = {
+                code: generateCode(new Date().getFullYear()),
+                ...designForNew(reg, chosenDesigns[index]),
                 leftSignatureName: "Mazhar Ahmad",
                 presidentSignatureUrl: "/images/signature/president_mazhar.jpeg",
             };

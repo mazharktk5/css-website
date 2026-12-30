@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Eye, Move } from "lucide-react";
 import ImageUpload from "@/components/Admin/ImageUpload";
 import CustomCertificateCanvas from "@/components/Certificates/CustomCertificateCanvas";
+import { FONTS, familyOf } from "@/lib/certificates/style";
+import { fillPlaceholders, toRuns } from "@/lib/certificates/text.mjs";
 
 const SAMPLE = {
     fullName: "Qazi Farhan Ahmad",
@@ -12,6 +14,9 @@ const SAMPLE = {
 };
 
 const noop = () => {};
+
+const SAMPLE_VALUES = { name: SAMPLE.fullName, event: "Intro to AI", speaker: "Dr. Ayesha Khan" };
+const NAME_SHIFT = { left: "0%", center: "-50%", right: "-100%" };
 
 const clamp01 = (v) => Math.min(0.98, Math.max(0.02, v));
 
@@ -55,6 +60,9 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
         onChange({ ...L, signatures });
     };
 
+    const patchLogo = (index, values) =>
+        onChange({ ...L, logos: (L.logos || []).map((l, i) => (i === index ? { ...l, ...values } : l)) });
+
     const addSlot = () => {
         onChange({
             ...L,
@@ -95,7 +103,7 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
         // Grab offset: keep the element under the cursor (no jump on
         // pointerdown) regardless of anchor (bottom/top anchored).
         const target =
-            type === "slot" ? L.signatures[index] : type === "roleLabel" ? roleL : (L[type] || {});
+            type === "logo" ? L.logos[index] : type === "slot" ? L.signatures[index] : type === "roleLabel" ? roleL : (L[type] || {});
         dragRef.current = { type, index, dx: px - (target.x ?? 0.5), dy: py - (target.y ?? 0.5) };
         e.currentTarget.setPointerCapture(e.pointerId);
     };
@@ -109,6 +117,7 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
         if (d.type === "name") patch("name", { x, y });
         else if (d.type === "description") patch("description", { x, y });
         else if (d.type === "roleLabel") patch("roleLabel", { x, y });
+        else if (d.type === "logo") patchLogo(d.index, { x, y });
         else patchSlot(d.index, { x, y });
     };
 
@@ -127,6 +136,7 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
     });
 
     const namePx = L.name.size * boxW;
+    const sampleDescription = fillPlaceholders(L.description?.text || SAMPLE.description, SAMPLE_VALUES);
     const descPx = (L.description?.size ?? 0.022) * boxW;
     const descLineH = (L.description?.lineHeight ?? 0.038) * boxH;
 
@@ -163,11 +173,11 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                             style={{
                                 left: `${L.name.x * 100}%`,
                                 top: `${L.name.y * 100}%`,
-                                transform: "translate(-50%, -100%)",
+                                transform: `translate(${NAME_SHIFT[L.name.align || "center"]}, -100%)`,
                                 fontSize: `${namePx}px`,
                                 fontWeight: L.name.weight === "bold" ? 700 : 400,
-                                color: "#1e293b",
-                                fontFamily: "'Poppins', sans-serif",
+                                color: L.name.color || "#1e293b",
+                                fontFamily: familyOf(L.name.font),
                                 whiteSpace: "nowrap",
                                 lineHeight: 1.1,
                             }}
@@ -189,13 +199,13 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                                     fontSize: `${descPx}px`,
                                     lineHeight: `${descLineH}px`,
                                     fontWeight: 500,
-                                    color: "#334155",
-                                    fontFamily: "'Poppins', sans-serif",
-                                    textAlign: "center",
+                                    color: L.description.color || "#334155",
+                                    fontFamily: familyOf(L.description.font),
+                                    textAlign: L.description.align || "center",
                                 }}
                                 title="Drag to position the description"
                             >
-                                {SAMPLE.description}
+                                {toRuns(sampleDescription).map((r, i) => <span key={i} style={{ fontWeight: r.bold ? 700 : 500 }}>{r.word} </span>)}
                             </div>
                         )}
 
@@ -221,6 +231,17 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                                 Patron
                             </div>
                         )}
+
+                        {/* Partner logos (draggable) */}
+                        {(L.logos || []).map((logo, i) => (
+                            <div key={`logo-${i}`} {...dragHandlers("logo", i)} className="absolute cursor-move"
+                                style={{ left: `${logo.x * 100}%`, top: `${logo.y * 100}%`, transform: "translate(-50%, -50%)", width: `${logo.width * 100}%` }}
+                                title={`Drag to position logo ${i + 1}`}>
+                                {logo.imageUrl
+                                    ? <img src={logo.imageUrl} alt="" className="w-full h-auto pointer-events-none" draggable={false} />
+                                    : <div className="w-full h-10 border-2 border-dashed border-purple-400 rounded text-[10px] font-bold text-purple-600 flex items-center justify-center">Logo</div>}
+                            </div>
+                        ))}
 
                         {/* Signature slots (draggable) */}
                         {(L.signatures || []).map((slot, i) => (
@@ -264,12 +285,13 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                     </p>
                     <CustomCertificateCanvas
                         fullName={SAMPLE.fullName}
-                        description={L.description?.enabled === false ? "" : SAMPLE.description}
+                        description={L.description?.enabled === false ? "" : sampleDescription}
                         leftSignatureName="Mazhar Ahmad"
                         presidentSignatureUrl="/images/signature/president_mazhar.jpeg"
                         rightSignatureName="Dr Waheed ur Rehman"
                         rightSignatureRole="Patron"
                         leadSignatureUrl=""
+                        code="CSS-2026-PREVIEW2"
                         templateSnapshot={{ backgroundUrl, layout: L }}
                         isPreview={true}
                         onReady={noop}
@@ -412,6 +434,72 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                         </span>
                         <span className="text-xs text-gray-500">% of image</span>
                     </label>
+                </div>
+
+                {/* Look of the text blocks */}
+                <div className="space-y-3 bg-white/[0.03] border border-white/[0.06] rounded-xl p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Fonts, alignment and colour</p>
+                    {[["name", "Name", "#1e293b"], ["description", "Description", "#334155"]].map(([part, label, color]) => (
+                        <div key={part} className="flex flex-wrap items-center gap-2 text-xs text-gray-400">
+                            <span className="w-24 uppercase tracking-wider text-gray-500 text-[10px]">{label}</span>
+                            <select aria-label={`${label} font`} value={L[part]?.font || "sans"} onChange={(e) => patch(part, { font: e.target.value })}
+                                className="bg-gray-900 border border-white/[0.08] rounded-lg px-2 py-1.5 text-white">
+                                {Object.entries(FONTS).map(([value, f]) => <option key={value} value={value}>{f.label}</option>)}
+                            </select>
+                            <select aria-label={`${label} alignment`} value={L[part]?.align || "center"} onChange={(e) => patch(part, { align: e.target.value })}
+                                className="bg-gray-900 border border-white/[0.08] rounded-lg px-2 py-1.5 text-white">
+                                <option value="left">Left</option>
+                                <option value="center">Centre</option>
+                                <option value="right">Right</option>
+                            </select>
+                            <input type="color" aria-label={`${label} colour`} value={L[part]?.color || color}
+                                onChange={(e) => patch(part, { color: e.target.value })} className="w-9 h-8 bg-transparent" />
+                        </div>
+                    ))}
+                    <label className="block space-y-1 text-xs text-gray-400">
+                        <span className="uppercase tracking-wider text-gray-500 text-[10px]">Default description for this design</span>
+                        <textarea rows="4" value={L.description?.text || ""} onChange={(e) => patch("description", { text: e.target.value })}
+                            placeholder="for completing {Event Name} arranged by **Computing Students Society**, conducted by {Speaker Name}."
+                            className="w-full bg-white/[0.05] border border-white/[0.08] rounded-lg px-3 py-2 text-white" />
+                        <span className="block text-gray-500">{"{Name}, {Event Name} and {Speaker Name} are filled in automatically. **stars** make text bold."}</span>
+                    </label>
+                </div>
+
+                {/* Partner logos */}
+                <div className="space-y-3 bg-white/[0.03] border border-white/[0.06] rounded-xl p-4">
+                    <div className="flex items-center justify-between">
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Partner logos ({(L.logos || []).length})</p>
+                        <button type="button" onClick={() => onChange({ ...L, logos: [...(L.logos || []), { imageUrl: "", x: 0.5, y: 0.12, width: 0.1 }] })}
+                            className="flex items-center gap-1 text-xs font-bold text-blue-400 hover:text-blue-300">
+                            <Plus className="w-3.5 h-3.5" /> Add logo
+                        </button>
+                    </div>
+                    {(L.logos || []).map((logo, i) => (
+                        <div key={i} className="space-y-2 bg-white/[0.04] border border-white/[0.07] rounded-lg p-3">
+                            <ImageUpload label={`Logo ${i + 1} (transparent PNG works best)`} value={logo.imageUrl || ""} onChange={(url) => patchLogo(i, { imageUrl: url })} />
+                            <label className="flex items-center gap-3 text-xs text-gray-400">
+                                Size
+                                <input type="range" min="0.04" max="0.3" step="0.005" value={logo.width} onChange={(e) => patchLogo(i, { width: Number(e.target.value) })} className="flex-1 accent-blue-500" />
+                                <button type="button" onClick={() => onChange({ ...L, logos: L.logos.filter((_, j) => j !== i) })} className="text-red-400" title="Remove logo"><Trash2 className="w-3.5 h-3.5" /></button>
+                            </label>
+                        </div>
+                    ))}
+                </div>
+
+                {/* Verification QR */}
+                <div className="space-y-2 bg-white/[0.03] border border-white/[0.06] rounded-xl p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Verification QR position</p>
+                    {[["x", "Left / right", 0.05, 0.95], ["y", "Up / down", 0.05, 0.93], ["size", "Size", 0.05, 0.16]].map(([key, label, min, max]) => (
+                        <label key={key} className="flex items-center gap-3 text-xs text-gray-400">
+                            <span className="w-24 uppercase tracking-wider text-gray-500 text-[10px]">{label}</span>
+                            <input
+                                type="range" min={min} max={max} step="0.005"
+                                value={L.qr?.[key] ?? { x: 0.085, y: 0.82, size: 0.07 }[key]}
+                                onChange={(e) => patch("qr", { [key]: Number(e.target.value) })}
+                                className="flex-1 accent-blue-500"
+                            />
+                        </label>
+                    ))}
                 </div>
 
                 {/* Signature slots */}

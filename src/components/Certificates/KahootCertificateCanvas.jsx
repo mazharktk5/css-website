@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { drawQr } from "@/lib/certificates/qr";
 
 export default function KahootCertificateCanvas({
     fullName,
@@ -8,7 +9,8 @@ export default function KahootCertificateCanvas({
     sessionName,    // e.g. "Turn Your Skills Into Income"
     sessionDate,    // ISO date string or Date
     leftSignatureName,     // President's printed-name fallback
-    presidentSignatureUrl, // Per-record president signature — stamped on new certs
+    presidentSignatureUrl,
+    code, // Per-record president signature — stamped on new certs
     isPreview = false,
     onReady
 }) {
@@ -252,6 +254,8 @@ export default function KahootCertificateCanvas({
                 ctx.fillText(leftSignatureName || "Muhammad Ilyas", PRES_X, SIG_LINE);
             }
 
+            await drawQr(canvas, code, { x: 0.115, y: 0.83, size: 0.085 });
+
             if (onReady && !hasCalledReady.current) {
                 hasCalledReady.current = true;
                 onReady(canvas.toDataURL("image/png"));
@@ -259,7 +263,7 @@ export default function KahootCertificateCanvas({
         };
 
         render();
-    }, [fullName, position, sessionName, sessionDate, leftSignatureName, presidentSignatureUrl, onReady]);
+    }, [fullName, position, sessionName, sessionDate, leftSignatureName, presidentSignatureUrl, code, onReady]);
 
     return (
         <canvas

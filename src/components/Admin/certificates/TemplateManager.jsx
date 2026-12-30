@@ -7,6 +7,9 @@ import {
 } from "lucide-react";
 import ImageUpload from "@/components/Admin/ImageUpload";
 import TemplateDragEditor from "./TemplateDragEditor";
+import SignatoryPicker from "./SignatoryPicker";
+import { readRecipients, skippedNote } from "@/lib/certificates/readRecipients";
+import { fillPlaceholders, needsSpeaker } from "@/lib/certificates/text.mjs";
 import CustomCertificateCanvas from "@/components/Certificates/CustomCertificateCanvas";
 
 const defaultLayout = () => ({
@@ -37,7 +40,7 @@ const StatusBox = ({ status, onClear }) => {
     );
 };
 
-export default function TemplateManager() {
+export default function TemplateManager({ onTemplatesChange }) {
     const getToken = () => (typeof window !== "undefined" ? localStorage.getItem("admin_token") : null);
 
     const [templates, setTemplates] = useState([]);
@@ -81,6 +84,7 @@ export default function TemplateManager() {
             const tData = await tRes.json();
             const bData = await bRes.json();
             setTemplates(Array.isArray(tData) ? tData : []);
+            if (Array.isArray(tData)) onTemplatesChange?.(tData);
             setBatches(Array.isArray(bData) ? bData : []);
         } catch { /* network errors leave lists as-is */ }
         setLoadingTemplates(false);
@@ -97,6 +101,26 @@ export default function TemplateManager() {
         });
         setIsNew(true);
         setStatus(null);
+    };
+
+    // Start a new template from an existing one (e.g. add a partner logo)
+    const openCopy = (t) => {
+        setForm({ key: "", name: `${t.name} copy`, backgroundUrl: t.backgroundUrl, enabled: true, layout: t.layout });
+        setIsNew(true);
+        setStatus(null);
+    };
+
+    // Which design newly issued session certificates use (none = original)
+    const toggleDefault = async (t) => {
+        const res = await fetch(`/api/certificate-templates/${t._id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+            body: JSON.stringify({ isDefault: !t.isDefault }),
+        });
+        setStatus(res.ok
+            ? { type: "success", message: t.isDefault ? "New certificates use the original design again." : `New session certificates will use "${t.name}".` }
+            : { type: "error", message: "Failed to change the default design." });
+        fetchAll();
     };
 
     const openEdit = (t) => {
@@ -188,15 +212,20 @@ export default function TemplateManager() {
     // usually already carry a baked-in signature slot.
     const resolveSig = () => {
         const role = imp.rightSignatureRole.trim() || "Patron";
-        return { role, name: role === "Patron" ? "Dr Waheed ur Rehman" : "" };
+        return { role, name: role === "Patron" ? "Dr Waheed ur Rehman" : imp.rightSignatureName || "" };
     };
+
+    // What was typed for this batch, else the design's default wording
+    const wording = () => imp.description.trim() || importFor?.layout?.description?.text || "";
+    const filledWording = () => fillPlaceholders(wording(), { event: imp.eventName.trim(), speaker: imp.speakerName?.trim() });
 
     const validateIssue = () => {
         if (!imp.eventName.trim()) return "Event Name is required.";
+        if (needsSpeaker(wording()) && !imp.speakerName?.trim()) return "Speaker Name is required for this wording.";
         return null;
     };
 
-    const submitRecords = async (records) => {
+    const submitRecords = async (records, note = "") => {
         const token = getToken();
         const res = await fetch("/api/certificates", {
             method: "POST",
@@ -205,7 +234,7 @@ export default function TemplateManager() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Failed to import records");
-        setImportStatus({ type: "success", message: `${records.length} certificates created with the "${importFor.name}" template!` });
+        setImportStatus({ type: "success", message: `${records.length} certificates created with the "${importFor.name}" template!${note}` });
         setImp({ eventName: "", description: "", rightSignatureRole: "", leadSignatureUrl: "" });
         setPasteRows("");
         fetchAll();
@@ -215,7 +244,7 @@ export default function TemplateManager() {
         fullName,
         email: email.toLowerCase(),
         eventName: imp.eventName.trim(),
-        description: imp.description.trim(),
+        description: filledWording(),
         rightSignatureName: sig.name,
         rightSignatureRole: sig.role,
         leadSignatureUrl: imp.leadSignatureUrl,
@@ -223,50 +252,29 @@ export default function TemplateManager() {
         templateKey: importFor.key,
     });
 
-    // ── CSV file import (header row: Name / Email columns) ──────────────
-    const handleImportFile = () => (e) => {
-        const file = e.target.files?.[0];
+    // ── Excel / CSV import (header row: Name / Email columns) ────────────
+    const handleImportFile = async (e) => {
+        const input = e.target;
+        const file = input.files?.[0];
         if (!file) return;
         const invalid = validateIssue();
         if (invalid) {
             setImportStatus({ type: "error", message: invalid });
-            e.target.value = "";
+            input.value = "";
             return;
         }
 
         setImporting(true);
         setImportStatus(null);
-
-        const reader = new FileReader();
-        reader.onload = async (event) => {
-            try {
-                const text = event.target.result;
-                const rows = text.split("\n").filter(row => row.trim());
-                const headerRow = rows[0].split(",").map(h => h.trim().toLowerCase());
-                const emailIdx = headerRow.findIndex(h => h.includes("email"));
-                const nameIdx = headerRow.findIndex(h => h.includes("name") || h.includes("full"));
-                if (emailIdx === -1 || nameIdx === -1) {
-                    throw new Error("Could not find 'Name' or 'Email' columns in CSV.");
-                }
-
-                const sig = resolveSig();
-                const records = rows.slice(1).map(row => {
-                    const cols = row.split(",").map(c => c.trim());
-                    const fullName = cols[nameIdx];
-                    const email = cols[emailIdx];
-                    if (!fullName || !email) return null;
-                    return buildRecord(fullName, email, sig);
-                }).filter(Boolean);
-
-                if (records.length === 0) throw new Error("No valid data rows found in CSV.");
-                await submitRecords(records);
-            } catch (err) {
-                setImportStatus({ type: "error", message: err.message || "Failed to import." });
-            }
-            setImporting(false);
-        };
-        reader.readAsText(file);
-        e.target.value = "";
+        try {
+            const { recipients, errors } = await readRecipients(file);
+            const sig = resolveSig();
+            await submitRecords(recipients.map(r => buildRecord(r.name, r.email, sig)), skippedNote(errors));
+        } catch (err) {
+            setImportStatus({ type: "error", message: err.message || "Failed to import." });
+        }
+        setImporting(false);
+        input.value = "";
     };
 
     // ── Direct paste import (one "Name, Email" per line, no file) ───────
@@ -353,7 +361,7 @@ export default function TemplateManager() {
 
     // ── Render ────────────────────────────────────────────────────────────
     return (
-        <div className="pt-6 border-t border-white/[0.06]">
+        <div>
             <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
                     <div className="w-8 h-8 bg-purple-500/10 rounded-xl flex items-center justify-center">
@@ -482,11 +490,20 @@ export default function TemplateManager() {
                                     />
                                 </div>
 
+                                {needsSpeaker(wording()) && (
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Speaker Name *</label>
+                                        <input type="text" aria-label="Speaker Name" value={imp.speakerName || ""}
+                                            onChange={(e) => setImp(s => ({ ...s, speakerName: e.target.value }))}
+                                            className={inputCls} />
+                                    </div>
+                                )}
+
                                 <div className="space-y-2">
                                     <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Certificate Description (optional)</label>
                                     <textarea
                                         rows="3"
-                                        placeholder='for participating in "...", organized by ... — leave empty to omit'
+                                        placeholder={importFor.layout?.description?.text || 'for participating in "...", organized by ... — leave empty to omit'}
                                         value={imp.description}
                                         onChange={(e) => setImp(s => ({ ...s, description: e.target.value }))}
                                         className={`${inputCls} resize-none`}
@@ -507,6 +524,8 @@ export default function TemplateManager() {
                                     </p>
                                 </div>
 
+                                <SignatoryPicker onPick={(s) => setImp(v => ({ ...v, rightSignatureRole: s.title, rightSignatureName: s.name, leadSignatureUrl: s.signatureUrl }))} />
+
                                 <ImageUpload
                                     label="Lead Signature Override (optional — skip if the template already has a signature)"
                                     value={imp.leadSignatureUrl}
@@ -520,11 +539,12 @@ export default function TemplateManager() {
                                 <div className="rounded-xl overflow-hidden border border-white/10 bg-slate-100">
                                     <CustomCertificateCanvas
                                         fullName="Sample Recipient"
-                                        description={imp.description || ""}
+                                        description={filledWording()}
                                         leftSignatureName="Mazhar Ahmad"
                                         rightSignatureName={sig.name}
                                         rightSignatureRole={sig.role}
                                         leadSignatureUrl={imp.leadSignatureUrl}
+                                        code="CSS-2026-PREVIEW2"
                                         presidentSignatureUrl="/images/signature/president_mazhar.jpeg"
                                         templateSnapshot={{ backgroundUrl: importFor.backgroundUrl, layout: importFor.layout }}
                                         isPreview={true}
@@ -556,14 +576,14 @@ export default function TemplateManager() {
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-xs font-bold uppercase tracking-widest text-gray-500">…or upload CSV (Name, Email columns)</label>
+                                <label className="text-xs font-bold uppercase tracking-widest text-gray-500">…or upload Excel / CSV (Name, Email columns)</label>
                                 <label className={`flex items-center gap-2 bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-white font-bold px-5 py-4 rounded-xl transition-all text-sm cursor-pointer w-fit ${issueInvalid || importing ? "opacity-50 cursor-not-allowed" : ""}`}>
                                     {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                                    Upload CSV
+                                    Upload file
                                     <input
-                                        type="file" accept=".csv" className="hidden"
+                                        type="file" accept=".xlsx,.xls,.csv" className="hidden"
                                         disabled={importing || issueInvalid}
-                                        onChange={handleImportFile()}
+                                        onChange={handleImportFile}
                                     />
                                 </label>
                                 <p className="text-[10px] text-gray-500 italic mt-2">
@@ -603,6 +623,16 @@ export default function TemplateManager() {
                                         {t.layout?.signatures?.length || 0} signature slot(s)
                                         {t.enabled === false && <span className="text-red-400"> · disabled</span>}
                                     </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <button type="button" onClick={() => toggleDefault(t)}
+                                        className={`flex-1 text-xs font-bold rounded-lg py-2 border transition-all ${t.isDefault ? "bg-green-500/20 text-green-300 border-green-500/30" : "text-gray-300 bg-white/[0.04] border-white/10 hover:bg-white/[0.08]"}`}>
+                                        {t.isDefault ? "✓ Used for new certificates" : "Use for new certificates"}
+                                    </button>
+                                    <button type="button" onClick={() => openCopy(t)}
+                                        className="text-xs font-bold rounded-lg py-2 px-3 text-gray-300 bg-white/[0.04] border border-white/10 hover:bg-white/[0.08]">
+                                        Copy
+                                    </button>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <button
@@ -652,6 +682,9 @@ export default function TemplateManager() {
                     </div>
 
                     <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div className="md:col-span-2 lg:col-span-3">
+                            <SignatoryPicker onPick={(s) => setEditForm(f => ({ ...f, rightSignatureName: s.name, rightSignatureRole: s.title, leadSignatureUrl: s.signatureUrl }))} />
+                        </div>
                         <div className="md:col-span-2 space-y-2">
                             <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Description / Main Text</label>
                             <textarea
