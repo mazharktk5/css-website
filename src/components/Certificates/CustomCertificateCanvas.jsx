@@ -203,6 +203,9 @@ export default function CustomCertificateCanvas({
             ctx.fillStyle = nameCfg.color || "#1e293b";
             ctx.font = `${nameCfg.weight || "bold"} ${nameSize}px ${familyOf(nameCfg.font)}`;
             const nameBaseline = (nameCfg.y ?? 0.45) * H - 0.2 * nameSize;
+            const nameLimit = (nameCfg.maxWidth ?? 0.8) * W;
+            const nameWidth = ctx.measureText(fullName || "").width;
+            if (nameWidth > nameLimit) ctx.font = ctx.font.replace(`${nameSize}px`, `${Math.floor(nameSize * nameLimit / nameWidth)}px`);
             ctx.fillText(fullName || "", (nameCfg.x ?? 0.5) * W, nameBaseline);
 
             // ── Description ─────────────────────────────────────────────────

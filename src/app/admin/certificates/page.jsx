@@ -80,16 +80,19 @@ export default function AdminCertificates() {
     const [leadSignatureUrl, setLeadSignatureUrl] = useState("");
 
     const [speakerName, setSpeakerName] = useState("");
-    const [defaultWording, setDefaultWording] = useState("");
+    const [designs, setDesigns] = useState([]);
+    const [designKey, setDesignKey] = useState("");
 
     useEffect(() => {
         fetch("/api/certificate-templates", { headers: { Authorization: `Bearer ${localStorage.getItem("admin_token")}` } })
             .then((res) => (res.ok ? res.json() : []))
-            .then((list) => setDefaultWording(list.find((t) => t.isDefault)?.layout?.description?.text || ""))
+            .then(setDesigns)
             .catch(() => {});
     }, []);
 
-    // What was typed, else the wording saved with the default design
+    // What was typed, else the wording saved with the chosen (or default) design
+    const design = designs.find((t) => (designKey ? t.key === designKey : t.isDefault));
+    const defaultWording = design?.layout?.description?.text || "";
     const wording = description.trim() || defaultWording;
     const missingDetails = !eventTitle || !wording || (needsSpeaker(wording) && !speakerName.trim());
 
@@ -115,6 +118,7 @@ export default function AdminCertificates() {
                 rightSignatureName: rightSignature.trim(),
                 rightSignatureRole: roleLead.trim(),
                 leadSignatureUrl,
+                templateKey: designKey,
             }));
 
             const res = await fetch("/api/certificates", {
@@ -378,6 +382,14 @@ export default function AdminCertificates() {
                                 onChange={(e) => setEventTitle(e.target.value)}
                                 className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all font-medium"
                             />
+                        </div>
+                        <div className="md:col-span-2 lg:col-span-3 space-y-2">
+                            <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Certificate Design</label>
+                            <select aria-label="Certificate Design" value={designKey} onChange={(e) => setDesignKey(e.target.value)}
+                                className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50">
+                                <option value="" className="bg-gray-900">{designs.find((t) => t.isDefault) ? `Default: ${designs.find((t) => t.isDefault).name}` : "Default: original design"}</option>
+                                {designs.filter((t) => t.enabled !== false && !t.isDefault).map((t) => <option key={t.key} value={t.key} className="bg-gray-900">{t.name}</option>)}
+                            </select>
                         </div>
                         <div className="md:col-span-2 lg:col-span-2 space-y-2">
                             <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Certificate Description / Main Text</label>
@@ -879,7 +891,7 @@ export default function AdminCertificates() {
                     )}
 
                     {/* ── SPECIAL EVENT / COLLABORATION TEMPLATES ────────────── */}
-                    <TemplateManager onDefaultChange={setDefaultWording} />
+                    <TemplateManager onTemplatesChange={setDesigns} />
 
                 </div>
             </div>

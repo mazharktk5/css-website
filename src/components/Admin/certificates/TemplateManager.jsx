@@ -40,7 +40,7 @@ const StatusBox = ({ status, onClear }) => {
     );
 };
 
-export default function TemplateManager({ onDefaultChange }) {
+export default function TemplateManager({ onTemplatesChange }) {
     const getToken = () => (typeof window !== "undefined" ? localStorage.getItem("admin_token") : null);
 
     const [templates, setTemplates] = useState([]);
@@ -84,7 +84,7 @@ export default function TemplateManager({ onDefaultChange }) {
             const tData = await tRes.json();
             const bData = await bRes.json();
             setTemplates(Array.isArray(tData) ? tData : []);
-            onDefaultChange?.((Array.isArray(tData) && tData.find((t) => t.isDefault)?.layout?.description?.text) || "");
+            if (Array.isArray(tData)) onTemplatesChange?.(tData);
             setBatches(Array.isArray(bData) ? bData : []);
         } catch { /* network errors leave lists as-is */ }
         setLoadingTemplates(false);

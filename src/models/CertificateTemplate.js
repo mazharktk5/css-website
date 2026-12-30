@@ -30,6 +30,8 @@ const CertificateTemplateSchema = new mongoose.Schema({
             y: { type: Number, default: 0.45 },
             size: { type: Number, default: 0.055 }, // fraction of canvas width
             weight: { type: String, default: "bold" },
+            // Longer names shrink to fit this fraction of the width.
+            maxWidth: { type: Number, default: 0.8 },
             align: { type: String, default: "center" },
             font: { type: String, default: "sans" },
             color: { type: String, default: "#1e293b" },
