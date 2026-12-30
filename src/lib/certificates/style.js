@@ -1,6 +1,7 @@
 // Look of the movable text blocks on template certificates.
 export const FONTS = {
     sans: { label: "Modern (Poppins)", family: "'Poppins', sans-serif" },
+    plain: { label: "Plain (Arial)", family: "Arial, Helvetica, sans-serif" },
     serif: { label: "Classic (Playfair)", family: "'Playfair Display', Georgia, serif" },
     script: { label: "Script (Great Vibes)", family: "'Great Vibes', cursive" },
 };
