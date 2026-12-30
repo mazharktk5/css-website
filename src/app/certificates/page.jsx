@@ -23,7 +23,7 @@ function CertificateResultCard({ cert, style }) {
 
     const isKahoot = cert.type === "kahoot";
     const isCustom = cert.type === "custom";
-    const hasSnapshot = isCustom && cert.templateSnapshot?.backgroundUrl;
+    const hasSnapshot = !isKahoot && cert.templateSnapshot?.backgroundUrl;
 
     return (
         <div

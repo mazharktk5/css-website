@@ -22,6 +22,8 @@ const CertificateTemplateSchema = new mongoose.Schema({
     // templates without their background and broke rendering.
     backgroundUrl: { type: String, required: true },
     enabled: { type: Boolean, default: true },
+    // The design used for newly issued session certificates (at most one).
+    isDefault: { type: Boolean, default: false },
     layout: {
         name: {
             x: { type: Number, default: 0.5 },
@@ -47,6 +49,16 @@ const CertificateTemplateSchema = new mongoose.Schema({
             text: { type: String, default: "" },
         },
         signatures: { type: [SignatureSlotSchema], default: [] },
+        // Partner / collaboration logos: x, y centre and width, as fractions.
+        logos: {
+            type: [new mongoose.Schema({
+                imageUrl: { type: String, default: "" },
+                x: { type: Number, default: 0.5 },
+                y: { type: Number, default: 0.12 },
+                width: { type: Number, default: 0.1 },
+            }, { _id: false })],
+            default: [],
+        },
         // Verification QR: x, y are its centre and size its width, as fractions.
         qr: {
             x: { type: Number, default: 0.085 },

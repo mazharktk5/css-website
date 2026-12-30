@@ -60,6 +60,9 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
         onChange({ ...L, signatures });
     };
 
+    const patchLogo = (index, values) =>
+        onChange({ ...L, logos: (L.logos || []).map((l, i) => (i === index ? { ...l, ...values } : l)) });
+
     const addSlot = () => {
         onChange({
             ...L,
@@ -100,7 +103,7 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
         // Grab offset: keep the element under the cursor (no jump on
         // pointerdown) regardless of anchor (bottom/top anchored).
         const target =
-            type === "slot" ? L.signatures[index] : type === "roleLabel" ? roleL : (L[type] || {});
+            type === "logo" ? L.logos[index] : type === "slot" ? L.signatures[index] : type === "roleLabel" ? roleL : (L[type] || {});
         dragRef.current = { type, index, dx: px - (target.x ?? 0.5), dy: py - (target.y ?? 0.5) };
         e.currentTarget.setPointerCapture(e.pointerId);
     };
@@ -114,6 +117,7 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
         if (d.type === "name") patch("name", { x, y });
         else if (d.type === "description") patch("description", { x, y });
         else if (d.type === "roleLabel") patch("roleLabel", { x, y });
+        else if (d.type === "logo") patchLogo(d.index, { x, y });
         else patchSlot(d.index, { x, y });
     };
 
@@ -227,6 +231,17 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                                 Patron
                             </div>
                         )}
+
+                        {/* Partner logos (draggable) */}
+                        {(L.logos || []).map((logo, i) => (
+                            <div key={`logo-${i}`} {...dragHandlers("logo", i)} className="absolute cursor-move"
+                                style={{ left: `${logo.x * 100}%`, top: `${logo.y * 100}%`, transform: "translate(-50%, -50%)", width: `${logo.width * 100}%` }}
+                                title={`Drag to position logo ${i + 1}`}>
+                                {logo.imageUrl
+                                    ? <img src={logo.imageUrl} alt="" className="w-full h-auto pointer-events-none" draggable={false} />
+                                    : <div className="w-full h-10 border-2 border-dashed border-purple-400 rounded text-[10px] font-bold text-purple-600 flex items-center justify-center">Logo</div>}
+                            </div>
+                        ))}
 
                         {/* Signature slots (draggable) */}
                         {(L.signatures || []).map((slot, i) => (
@@ -448,6 +463,27 @@ export default function TemplateDragEditor({ backgroundUrl, layout, onChange }) 
                             className="w-full bg-white/[0.05] border border-white/[0.08] rounded-lg px-3 py-2 text-white" />
                         <span className="block text-gray-500">{"{Name}, {Event Name} and {Speaker Name} are filled in automatically. **stars** make text bold."}</span>
                     </label>
+                </div>
+
+                {/* Partner logos */}
+                <div className="space-y-3 bg-white/[0.03] border border-white/[0.06] rounded-xl p-4">
+                    <div className="flex items-center justify-between">
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Partner logos ({(L.logos || []).length})</p>
+                        <button type="button" onClick={() => onChange({ ...L, logos: [...(L.logos || []), { imageUrl: "", x: 0.5, y: 0.12, width: 0.1 }] })}
+                            className="flex items-center gap-1 text-xs font-bold text-blue-400 hover:text-blue-300">
+                            <Plus className="w-3.5 h-3.5" /> Add logo
+                        </button>
+                    </div>
+                    {(L.logos || []).map((logo, i) => (
+                        <div key={i} className="space-y-2 bg-white/[0.04] border border-white/[0.07] rounded-lg p-3">
+                            <ImageUpload label={`Logo ${i + 1} (transparent PNG works best)`} value={logo.imageUrl || ""} onChange={(url) => patchLogo(i, { imageUrl: url })} />
+                            <label className="flex items-center gap-3 text-xs text-gray-400">
+                                Size
+                                <input type="range" min="0.04" max="0.3" step="0.005" value={logo.width} onChange={(e) => patchLogo(i, { width: Number(e.target.value) })} className="flex-1 accent-blue-500" />
+                                <button type="button" onClick={() => onChange({ ...L, logos: L.logos.filter((_, j) => j !== i) })} className="text-red-400" title="Remove logo"><Trash2 className="w-3.5 h-3.5" /></button>
+                            </label>
+                        </div>
+                    ))}
                 </div>
 
                 {/* Verification QR */}
