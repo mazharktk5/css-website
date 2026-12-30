@@ -181,6 +181,16 @@ export default function CustomCertificateCanvas({
             ctx.clearRect(0, 0, W, H);
             ctx.drawImage(bgImg, 0, 0);
 
+            // ── Partner logos ──
+            const logos = (layout.logos || []).filter((l) => l.imageUrl);
+            const logoImgs = await Promise.all(logos.map((l) => loadImg(l.imageUrl)));
+            logoImgs.forEach((img, i) => {
+                if (!img) return;
+                const width = (logos[i].width ?? 0.1) * W;
+                const height = (img.height / img.width) * width;
+                ctx.drawImage(img, logos[i].x * W - width / 2, logos[i].y * H - height / 2, width, height);
+            });
+
             // ── Name ────────────────────────────────────────────────────────
             // The drag editor anchors the name's BOTTOM edge at y (translate
             // -100%, line-height 1.1). With Poppins metrics (asc 1050 /

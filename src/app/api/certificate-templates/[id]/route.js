@@ -23,6 +23,10 @@ export async function PUT(request, { params }) {
         );
         if (!template) return NextResponse.json({ error: "Template not found" }, { status: 404 });
 
+        if (updateData.isDefault === true) {
+            await CertificateTemplate.updateMany({ _id: { $ne: template._id } }, { $set: { isDefault: false } });
+        }
+
         // Self-heal broken snapshots. Older saves lost backgroundUrl (schema
         // gap), so those records rendered with the default certificate.
         // Refresh ONLY snapshots missing their background — healthy issued

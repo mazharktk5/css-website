@@ -4,6 +4,7 @@ import CertificateRecord from "@/models/CertificateRecord";
 import CertificateTemplate from "@/models/CertificateTemplate";
 import { verifyAuth, unauthorized } from "@/lib/auth";
 import { generateCode } from "@/lib/certificates/code.mjs";
+import { designForNew } from "@/lib/certificates/defaults.mjs";
 
 // Public: Find certificates by email
 // Admin: If auth is provided and no email, returns aggregated event batches
@@ -122,6 +123,9 @@ templates.forEach(t => {
             }
         }
 
+        const defaultTemplate = await CertificateTemplate.findOne({ isDefault: true, enabled: { $ne: false } });
+        const design = defaultTemplate?.toObject();
+
         // Prepare bulk operations for Upsert
         const ops = records.map(reg => {
             // No specific lead → default signature pair: President stays
@@ -157,6 +161,7 @@ templates.forEach(t => {
             // certificates issued under previous presidents keep theirs.
             const onInsert = {
                 code: generateCode(new Date().getFullYear()),
+                ...designForNew(reg, design),
                 leftSignatureName: "Mazhar Ahmad",
                 presidentSignatureUrl: "/images/signature/president_mazhar.jpeg",
             };

@@ -9,7 +9,7 @@ function Certificate({ record }) {
     if (record.type === "kahoot") {
         return <KahootCertificateCanvas {...record} sessionName={record.eventName} isPreview />;
     }
-    if (record.type === "custom" && record.templateSnapshot?.backgroundUrl) {
+    if (record.templateSnapshot?.backgroundUrl) {
         return <CustomCertificateCanvas {...record} isPreview />;
     }
     return <CertificateCanvas {...record} isPreview />;

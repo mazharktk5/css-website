@@ -40,7 +40,7 @@ const StatusBox = ({ status, onClear }) => {
     );
 };
 
-export default function TemplateManager() {
+export default function TemplateManager({ onDefaultChange }) {
     const getToken = () => (typeof window !== "undefined" ? localStorage.getItem("admin_token") : null);
 
     const [templates, setTemplates] = useState([]);
@@ -84,6 +84,7 @@ export default function TemplateManager() {
             const tData = await tRes.json();
             const bData = await bRes.json();
             setTemplates(Array.isArray(tData) ? tData : []);
+            onDefaultChange?.((Array.isArray(tData) && tData.find((t) => t.isDefault)?.layout?.description?.text) || "");
             setBatches(Array.isArray(bData) ? bData : []);
         } catch { /* network errors leave lists as-is */ }
         setLoadingTemplates(false);
@@ -100,6 +101,26 @@ export default function TemplateManager() {
         });
         setIsNew(true);
         setStatus(null);
+    };
+
+    // Start a new template from an existing one (e.g. add a partner logo)
+    const openCopy = (t) => {
+        setForm({ key: "", name: `${t.name} copy`, backgroundUrl: t.backgroundUrl, enabled: true, layout: t.layout });
+        setIsNew(true);
+        setStatus(null);
+    };
+
+    // Which design newly issued session certificates use (none = original)
+    const toggleDefault = async (t) => {
+        const res = await fetch(`/api/certificate-templates/${t._id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+            body: JSON.stringify({ isDefault: !t.isDefault }),
+        });
+        setStatus(res.ok
+            ? { type: "success", message: t.isDefault ? "New certificates use the original design again." : `New session certificates will use "${t.name}".` }
+            : { type: "error", message: "Failed to change the default design." });
+        fetchAll();
     };
 
     const openEdit = (t) => {
@@ -602,6 +623,16 @@ export default function TemplateManager() {
                                         {t.layout?.signatures?.length || 0} signature slot(s)
                                         {t.enabled === false && <span className="text-red-400"> · disabled</span>}
                                     </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <button type="button" onClick={() => toggleDefault(t)}
+                                        className={`flex-1 text-xs font-bold rounded-lg py-2 border transition-all ${t.isDefault ? "bg-green-500/20 text-green-300 border-green-500/30" : "text-gray-300 bg-white/[0.04] border-white/10 hover:bg-white/[0.08]"}`}>
+                                        {t.isDefault ? "✓ Used for new certificates" : "Use for new certificates"}
+                                    </button>
+                                    <button type="button" onClick={() => openCopy(t)}
+                                        className="text-xs font-bold rounded-lg py-2 px-3 text-gray-300 bg-white/[0.04] border border-white/10 hover:bg-white/[0.08]">
+                                        Copy
+                                    </button>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <button

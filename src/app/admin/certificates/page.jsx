@@ -7,6 +7,7 @@ import ConfirmModal from "@/components/Admin/ConfirmModal";
 import ImageUpload from "@/components/Admin/ImageUpload";
 import SignatoryPicker from "@/components/Admin/certificates/SignatoryPicker";
 import { readRecipients, skippedNote } from "@/lib/certificates/readRecipients";
+import { fillPlaceholders, needsSpeaker } from "@/lib/certificates/text.mjs";
 import TemplateManager from "@/components/Admin/certificates/TemplateManager";
 
 export default function AdminCertificates() {
@@ -78,11 +79,25 @@ export default function AdminCertificates() {
     const [rightSignature, setRightSignature] = useState("");
     const [leadSignatureUrl, setLeadSignatureUrl] = useState("");
 
+    const [speakerName, setSpeakerName] = useState("");
+    const [defaultWording, setDefaultWording] = useState("");
+
+    useEffect(() => {
+        fetch("/api/certificate-templates", { headers: { Authorization: `Bearer ${localStorage.getItem("admin_token")}` } })
+            .then((res) => (res.ok ? res.json() : []))
+            .then((list) => setDefaultWording(list.find((t) => t.isDefault)?.layout?.description?.text || ""))
+            .catch(() => {});
+    }, []);
+
+    // What was typed, else the wording saved with the default design
+    const wording = description.trim() || defaultWording;
+    const missingDetails = !eventTitle || !wording || (needsSpeaker(wording) && !speakerName.trim());
+
     const handleFileUpload = async (e) => {
         const file = e.target.files[0];
         if (!file) return;
 
-        if (!eventTitle || !description) {
+        if (missingDetails) {
             setStatus({ type: "error", message: "Please fill in required details (Title and Description) before uploading." });
             return;
         }
@@ -96,7 +111,7 @@ export default function AdminCertificates() {
                 fullName: name,
                 email,
                 eventName: eventTitle.trim(),
-                description: description.trim(),
+                description: fillPlaceholders(wording, { event: eventTitle.trim(), speaker: speakerName.trim() }),
                 rightSignatureName: rightSignature.trim(),
                 rightSignatureRole: roleLead.trim(),
                 leadSignatureUrl,
@@ -114,6 +129,7 @@ export default function AdminCertificates() {
             if (res.ok) {
                 setStatus({ type: "success", message: `${records.length} records imported successfully!${skippedNote(errors)}` });
                 setEventTitle("");
+                setSpeakerName("");
                 setDescription("");
                 setRightSignature("");
                 setRoleLead("");
@@ -343,10 +359,10 @@ export default function AdminCertificates() {
                         </div>
 
                         <div className="flex items-center gap-3">
-                            <label className={`flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-blue-600/20 text-sm cursor-pointer ${(!eventTitle || !description) ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                            <label className={`flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-blue-600/20 text-sm cursor-pointer ${missingDetails ? 'opacity-50 cursor-not-allowed' : ''}`}>
                                 <Upload className="w-4 h-4" />
                                 {importing ? "Importing..." : "Upload Excel / CSV"}
-                                <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFileUpload} className="hidden" disabled={importing || !eventTitle || !description} />
+                                <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFileUpload} className="hidden" disabled={importing || missingDetails} />
                             </label>
                         </div>
                     </div>
@@ -367,12 +383,19 @@ export default function AdminCertificates() {
                             <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Certificate Description / Main Text</label>
                             <textarea
                                 rows="3"
-                                placeholder='for attending the Session: "...", conducted by ..., organized by ...'
+                                placeholder={defaultWording || 'for attending the Session: "...", conducted by ..., organized by ...'}
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                                 className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all font-medium resize-none"
                             />
                         </div>
+                        {needsSpeaker(wording) && (
+                            <div className="space-y-2">
+                                <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Speaker Name</label>
+                                <input type="text" aria-label="Speaker Name" value={speakerName} onChange={(e) => setSpeakerName(e.target.value)}
+                                    className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
+                            </div>
+                        )}
                         <div className="space-y-2">
                             <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Signatory Name (Lead / Patron)</label>
                             <input
@@ -856,7 +879,7 @@ export default function AdminCertificates() {
                     )}
 
                     {/* ── SPECIAL EVENT / COLLABORATION TEMPLATES ────────────── */}
-                    <TemplateManager />
+                    <TemplateManager onDefaultChange={setDefaultWording} />
 
                 </div>
             </div>
