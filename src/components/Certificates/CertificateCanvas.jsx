@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { drawQr } from "@/lib/certificates/qr";
 
 export default function CertificateCanvas({
     fullName,
@@ -10,6 +11,7 @@ export default function CertificateCanvas({
     rightSignatureRole,
     leadSignatureUrl, // New: Dynamic signature image
     presidentSignatureUrl, // Per-record president (left) signature — stamped on new certs
+    code,
     isPreview = false, // New: Whether to show the canvas or keep it hidden
     onReady
 }) {
@@ -234,12 +236,14 @@ export default function CertificateCanvas({
 
             ctx.fillText(rightSignatureRole || "Club Lead", labelX, labelY);
 
+            await drawQr(canvas, code, { x: 0.115, y: 0.83, size: 0.085 });
+
             if (onReady && !hasCalledReady.current) {
                 hasCalledReady.current = true;
                 onReady(canvas.toDataURL("image/png"));
             }
         };
-    }, [fullName, description, leftSignatureName, rightSignatureName, rightSignatureRole, leadSignatureUrl, presidentSignatureUrl, onReady]);
+    }, [fullName, description, leftSignatureName, rightSignatureName, rightSignatureRole, leadSignatureUrl, presidentSignatureUrl, code, onReady]);
 
     return (
         <canvas

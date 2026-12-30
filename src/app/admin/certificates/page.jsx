@@ -5,6 +5,8 @@ import AdminLayout from "@/components/Admin/AdminLayout";
 import { Upload, Trash2, Search, FileText, Download, CheckCircle, XCircle, AlertCircle, Trophy, Pencil, X } from "lucide-react";
 import ConfirmModal from "@/components/Admin/ConfirmModal";
 import ImageUpload from "@/components/Admin/ImageUpload";
+import SignatoryPicker from "@/components/Admin/certificates/SignatoryPicker";
+import { readRecipients, skippedNote } from "@/lib/certificates/readRecipients";
 import TemplateManager from "@/components/Admin/certificates/TemplateManager";
 
 export default function AdminCertificates() {
@@ -88,69 +90,63 @@ export default function AdminCertificates() {
         setImporting(true);
         setStatus(null);
 
-        const reader = new FileReader();
-        reader.onload = async (event) => {
-            try {
-                const text = event.target.result;
-                const rows = text.split("\n").filter(row => row.trim());
+        try {
+            const { recipients, errors } = await readRecipients(file);
+            const records = recipients.map(({ name, email }) => ({
+                fullName: name,
+                email,
+                eventName: eventTitle.trim(),
+                description: description.trim(),
+                rightSignatureName: rightSignature.trim(),
+                rightSignatureRole: roleLead.trim(),
+                leadSignatureUrl,
+            }));
 
-                const headerRow = rows[0].split(",").map(h => h.trim().toLowerCase());
-                const emailIdx = headerRow.findIndex(h => h.includes("email"));
-                const nameIdx = headerRow.findIndex(h => h.includes("name") || h.includes("full"));
+            const res = await fetch("/api/certificates", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({ records }),
+            });
 
-                if (emailIdx === -1 || nameIdx === -1) {
-                    throw new Error("Could not find 'Name' or 'Email' columns in CSV.");
-                }
-
-                const dataRows = rows.slice(1);
-                const formattedRecords = dataRows.map(row => {
-                    const cols = row.split(",").map(c => c.trim());
-                    const name = cols[nameIdx];
-                    const email = cols[emailIdx];
-
-                    if (!name || !email) return null;
-
-                    return {
-                        fullName: name,
-                        email: email.toLowerCase(),
-                        eventName: eventTitle.trim(),
-                        description: description.trim(),
-                        rightSignatureName: rightSignature.trim(),
-                        rightSignatureRole: roleLead.trim(),
-                        leadSignatureUrl: leadSignatureUrl,
-                    };
-                }).filter(Boolean);
-
-                if (formattedRecords.length === 0) {
-                    throw new Error("No valid data rows found in CSV. Check your columns.");
-                }
-
-                const res = await fetch("/api/certificates", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`
-                    },
-                    body: JSON.stringify({ records: formattedRecords }),
-                });
-
-                if (res.ok) {
-                    setStatus({ type: "success", message: `${formattedRecords.length} records imported successfully!` });
-                    setEventTitle("");
-                    setDescription("");
-                    setRightSignature("");
-                    setLeadSignatureUrl("");
-                    fetchBatches();
-                } else {
-                    const error = await res.json();
-                    setStatus({ type: "error", message: error.error || "Failed to import records", details: error.details });
-                }
-            } catch (err) {
-                setStatus({ type: "error", message: err.message || "Error parsing CSV file." });
+            if (res.ok) {
+                setStatus({ type: "success", message: `${records.length} records imported successfully!${skippedNote(errors)}` });
+                setEventTitle("");
+                setDescription("");
+                setRightSignature("");
+                setRoleLead("");
+                setLeadSignatureUrl("");
+                fetchBatches();
+            } else {
+                const error = await res.json();
+                setStatus({ type: "error", message: error.error || "Failed to import records" });
             }
-            setImporting(false);
-        };
-        reader.readAsText(file);
+        } catch (err) {
+            setStatus({ type: "error", message: err.message || "Could not read the file." });
+        }
+        setImporting(false);
+        e.target.value = "";
+    };
+
+    // ── Session batch edit ──
+    const [editBatch, setEditBatch] = useState(null);
+
+    const saveBatch = async () => {
+        const res = await fetch("/api/certificates", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ eventName: editBatch._id, type: "session", updates: editBatch }),
+        });
+        const data = await res.json();
+        setStatus(res.ok
+            ? { type: "success", message: `Batch updated: ${data.modifiedCount} certificate(s).` }
+            : { type: "error", message: data.error || "Failed to update batch" });
+        if (res.ok) {
+            setEditBatch(null);
+            fetchBatches();
+        }
     };
 
     const handleDelete = (eventName) => {
@@ -349,8 +345,8 @@ export default function AdminCertificates() {
                         <div className="flex items-center gap-3">
                             <label className={`flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-blue-600/20 text-sm cursor-pointer ${(!eventTitle || !description) ? 'opacity-50 cursor-not-allowed' : ''}`}>
                                 <Upload className="w-4 h-4" />
-                                {importing ? "Importing..." : "Upload CSV"}
-                                <input type="file" accept=".csv" onChange={handleFileUpload} className="hidden" disabled={importing || !eventTitle || !description} />
+                                {importing ? "Importing..." : "Upload Excel / CSV"}
+                                <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFileUpload} className="hidden" disabled={importing || !eventTitle || !description} />
                             </label>
                         </div>
                     </div>
@@ -405,6 +401,10 @@ export default function AdminCertificates() {
                         </div>
 
                         <div className="md:col-span-2 lg:col-span-3">
+                            <SignatoryPicker onPick={(s) => { setRightSignature(s.name); setRoleLead(s.title); setLeadSignatureUrl(s.signatureUrl); }} />
+                        </div>
+
+                        <div className="md:col-span-2 lg:col-span-3">
                             <ImageUpload
                                 label="Lead / Organizer Signature (Overrides Auto-Match)"
                                 value={leadSignatureUrl}
@@ -430,6 +430,27 @@ export default function AdminCertificates() {
                         <div>
                             <p className="text-sm font-bold">{status.type === "success" ? "Success" : "Error"}</p>
                             <p className="text-xs opacity-80">{status.message}</p>
+                        </div>
+                    </div>
+                )}
+
+                {editBatch && (
+                    <div className="bg-white/[0.03] border border-blue-500/20 p-6 rounded-2xl space-y-4">
+                        <h3 className="text-sm font-bold text-white">Edit batch: <span className="text-blue-300">{editBatch._id}</span></h3>
+                        <textarea rows="3" aria-label="Description" value={editBatch.description}
+                            onChange={(e) => setEditBatch({ ...editBatch, description: e.target.value })}
+                            className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white" />
+                        <SignatoryPicker onPick={(s) => setEditBatch({ ...editBatch, rightSignatureName: s.name, rightSignatureRole: s.title, leadSignatureUrl: s.signatureUrl })} />
+                        <div className="grid md:grid-cols-2 gap-4">
+                            {[["rightSignatureName", "Signatory name"], ["rightSignatureRole", "Role label"]].map(([key, label]) => (
+                                <input key={key} aria-label={label} placeholder={label} value={editBatch[key]}
+                                    onChange={(e) => setEditBatch({ ...editBatch, [key]: e.target.value })}
+                                    className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white" />
+                            ))}
+                        </div>
+                        <div className="flex gap-3">
+                            <button onClick={saveBatch} className="bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-xl text-sm">Save batch</button>
+                            <button onClick={() => setEditBatch(null)} className="text-gray-400 text-sm">Cancel</button>
                         </div>
                     </div>
                 )}
@@ -504,6 +525,12 @@ export default function AdminCertificates() {
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 text-right">
+                                                <button
+                                                    onClick={() => setEditBatch({ _id: batch._id, description: batch.description || "", rightSignatureName: batch.rightSignatureName || "", rightSignatureRole: batch.rightSignatureRole || "", leadSignatureUrl: batch.leadSignatureUrl || "" })}
+                                                    className="p-2 rounded-lg hover:bg-blue-500/10 text-gray-400 hover:text-blue-400 transition-colors text-xs font-bold ml-auto block"
+                                                >
+                                                    Edit Batch
+                                                </button>
                                                 <button
                                                     onClick={() => handleDelete(batch._id)}
                                                     className="p-2 rounded-lg hover:bg-red-500/10 text-gray-400 hover:text-red-400 transition-colors flex items-center gap-2 text-xs font-bold ml-auto"

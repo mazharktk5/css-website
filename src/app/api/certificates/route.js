@@ -3,6 +3,7 @@ import dbConnect from "@/lib/mongodb";
 import CertificateRecord from "@/models/CertificateRecord";
 import CertificateTemplate from "@/models/CertificateTemplate";
 import { verifyAuth, unauthorized } from "@/lib/auth";
+import { generateCode } from "@/lib/certificates/code.mjs";
 
 // Public: Find certificates by email
 // Admin: If auth is provided and no email, returns aggregated event batches
@@ -155,6 +156,7 @@ templates.forEach(t => {
             // Stamp ONLY brand-new records with the current president so
             // certificates issued under previous presidents keep theirs.
             const onInsert = {
+                code: generateCode(new Date().getFullYear()),
                 leftSignatureName: "Mazhar Ahmad",
                 presidentSignatureUrl: "/images/signature/president_mazhar.jpeg",
             };

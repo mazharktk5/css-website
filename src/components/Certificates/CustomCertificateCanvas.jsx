@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { drawQr } from "@/lib/certificates/qr";
 
 // Renders a special / collaboration certificate from a template snapshot
 // stored ON the record (see CertificateRecord.templateSnapshot). The static
@@ -16,6 +17,7 @@ export default function CustomCertificateCanvas({
     leadSignatureUrl,
     presidentSignatureUrl,
     templateSnapshot,
+    code,
     isPreview = false,
     onReady
 }) {
@@ -309,6 +311,8 @@ export default function CustomCertificateCanvas({
                 ctx.textBaseline = "alphabetic";
             }
 
+            await drawQr(canvas, code, layout.qr);
+
             if (onReady && !hasCalledReady.current) {
                 hasCalledReady.current = true;
                 onReady(canvas.toDataURL("image/png"));
@@ -325,6 +329,7 @@ export default function CustomCertificateCanvas({
         leadSignatureUrl,
         presidentSignatureUrl,
         templateSnapshot,
+        code,
         onReady,
     ]);
 
