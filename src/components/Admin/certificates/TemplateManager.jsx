@@ -9,6 +9,7 @@ import ImageUpload from "@/components/Admin/ImageUpload";
 import TemplateDragEditor from "./TemplateDragEditor";
 import SignatoryPicker from "./SignatoryPicker";
 import { readRecipients, skippedNote } from "@/lib/certificates/readRecipients";
+import { fillPlaceholders, needsSpeaker } from "@/lib/certificates/text.mjs";
 import CustomCertificateCanvas from "@/components/Certificates/CustomCertificateCanvas";
 
 const defaultLayout = () => ({
@@ -193,8 +194,13 @@ export default function TemplateManager() {
         return { role, name: role === "Patron" ? "Dr Waheed ur Rehman" : imp.rightSignatureName || "" };
     };
 
+    // What was typed for this batch, else the design's default wording
+    const wording = () => imp.description.trim() || importFor?.layout?.description?.text || "";
+    const filledWording = () => fillPlaceholders(wording(), { event: imp.eventName.trim(), speaker: imp.speakerName?.trim() });
+
     const validateIssue = () => {
         if (!imp.eventName.trim()) return "Event Name is required.";
+        if (needsSpeaker(wording()) && !imp.speakerName?.trim()) return "Speaker Name is required for this wording.";
         return null;
     };
 
@@ -217,7 +223,7 @@ export default function TemplateManager() {
         fullName,
         email: email.toLowerCase(),
         eventName: imp.eventName.trim(),
-        description: imp.description.trim(),
+        description: filledWording(),
         rightSignatureName: sig.name,
         rightSignatureRole: sig.role,
         leadSignatureUrl: imp.leadSignatureUrl,
@@ -463,11 +469,20 @@ export default function TemplateManager() {
                                     />
                                 </div>
 
+                                {needsSpeaker(wording()) && (
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Speaker Name *</label>
+                                        <input type="text" aria-label="Speaker Name" value={imp.speakerName || ""}
+                                            onChange={(e) => setImp(s => ({ ...s, speakerName: e.target.value }))}
+                                            className={inputCls} />
+                                    </div>
+                                )}
+
                                 <div className="space-y-2">
                                     <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Certificate Description (optional)</label>
                                     <textarea
                                         rows="3"
-                                        placeholder='for participating in "...", organized by ... — leave empty to omit'
+                                        placeholder={importFor.layout?.description?.text || 'for participating in "...", organized by ... — leave empty to omit'}
                                         value={imp.description}
                                         onChange={(e) => setImp(s => ({ ...s, description: e.target.value }))}
                                         className={`${inputCls} resize-none`}
@@ -503,7 +518,7 @@ export default function TemplateManager() {
                                 <div className="rounded-xl overflow-hidden border border-white/10 bg-slate-100">
                                     <CustomCertificateCanvas
                                         fullName="Sample Recipient"
-                                        description={imp.description || ""}
+                                        description={filledWording()}
                                         leftSignatureName="Mazhar Ahmad"
                                         rightSignatureName={sig.name}
                                         rightSignatureRole={sig.role}

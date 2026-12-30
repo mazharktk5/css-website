@@ -28,6 +28,9 @@ const CertificateTemplateSchema = new mongoose.Schema({
             y: { type: Number, default: 0.45 },
             size: { type: Number, default: 0.055 }, // fraction of canvas width
             weight: { type: String, default: "bold" },
+            align: { type: String, default: "center" },
+            font: { type: String, default: "sans" },
+            color: { type: String, default: "#1e293b" },
         },
         description: {
             // null/false-ish layout disables the description overlay
@@ -37,6 +40,11 @@ const CertificateTemplateSchema = new mongoose.Schema({
             maxWidth: { type: Number, default: 0.65 },
             lineHeight: { type: Number, default: 0.038 }, // fraction of canvas height
             size: { type: Number, default: 0.022 },
+            align: { type: String, default: "center" },
+            font: { type: String, default: "sans" },
+            color: { type: String, default: "#334155" },
+            // Default wording offered at issue time; may use placeholders.
+            text: { type: String, default: "" },
         },
         signatures: { type: [SignatureSlotSchema], default: [] },
         // Verification QR: x, y are its centre and size its width, as fractions.
