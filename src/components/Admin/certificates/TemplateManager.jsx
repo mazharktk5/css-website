@@ -361,7 +361,7 @@ export default function TemplateManager({ onTemplatesChange }) {
 
     // ── Render ────────────────────────────────────────────────────────────
     return (
-        <div className="pt-6 border-t border-white/[0.06]">
+        <div>
             <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
                     <div className="w-8 h-8 bg-purple-500/10 rounded-xl flex items-center justify-center">
