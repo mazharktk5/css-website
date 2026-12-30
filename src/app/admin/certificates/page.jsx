@@ -80,6 +80,7 @@ export default function AdminCertificates() {
     const [leadSignatureUrl, setLeadSignatureUrl] = useState("");
 
     const [speakerName, setSpeakerName] = useState("");
+    const [tab, setTab] = useState("session");
     const [designs, setDesigns] = useState([]);
     const [designKey, setDesignKey] = useState("");
 
@@ -354,6 +355,30 @@ export default function AdminCertificates() {
     return (
         <AdminLayout>
             <div className="space-y-6">
+                <div role="tablist" aria-label="Certificate sections" className="flex flex-wrap gap-2 border-b border-white/[0.06] pb-4">
+                    {[["session", "Session certificates"], ["kahoot", "Kahoot winners"], ["designs", "Designs / Templates"]].map(([key, label]) => (
+                        <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+                            className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${tab === key ? "bg-blue-600 text-white" : "bg-white/[0.04] text-gray-400 hover:text-white"}`}>
+                            {label}
+                        </button>
+                    ))}
+                </div>
+
+                {/* Status Message */}
+                {status && (
+                    <div className={`p-4 rounded-xl flex items-start gap-3 border ${status.type === "success"
+                        ? "bg-green-500/10 border-green-500/20 text-green-400"
+                        : "bg-red-500/10 border-red-500/20 text-red-400"
+                        }`}>
+                        {status.type === "success" ? <CheckCircle className="w-5 h-5 mt-0.5" /> : <XCircle className="w-5 h-5 mt-0.5" />}
+                        <div>
+                            <p className="text-sm font-bold">{status.type === "success" ? "Success" : "Error"}</p>
+                            <p className="text-xs opacity-80">{status.message}</p>
+                        </div>
+                    </div>
+                )}
+
+                <div className={tab === "session" ? "space-y-6" : "hidden"}>
                 {/* Header */}
                 <div className="flex flex-col gap-6">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -384,7 +409,7 @@ export default function AdminCertificates() {
                             />
                         </div>
                         <div className="md:col-span-2 lg:col-span-3 space-y-2">
-                            <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Certificate Design</label>
+                            <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Certificate Design <button type="button" onClick={() => setTab("designs")} className="normal-case tracking-normal text-blue-400">(add or edit designs)</button></label>
                             <select aria-label="Certificate Design" value={designKey} onChange={(e) => setDesignKey(e.target.value)}
                                 className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50">
                                 <option value="" className="bg-gray-900">{designs.find((t) => t.isDefault) ? `Default: ${designs.find((t) => t.isDefault).name}` : "Default: original design"}</option>
@@ -454,20 +479,6 @@ export default function AdminCertificates() {
                         </p>
                     </div>
                 </div>
-
-                {/* Status Message */}
-                {status && (
-                    <div className={`p-4 rounded-xl flex items-start gap-3 border ${status.type === "success"
-                        ? "bg-green-500/10 border-green-500/20 text-green-400"
-                        : "bg-red-500/10 border-red-500/20 text-red-400"
-                        }`}>
-                        {status.type === "success" ? <CheckCircle className="w-5 h-5 mt-0.5" /> : <XCircle className="w-5 h-5 mt-0.5" />}
-                        <div>
-                            <p className="text-sm font-bold">{status.type === "success" ? "Success" : "Error"}</p>
-                            <p className="text-xs opacity-80">{status.message}</p>
-                        </div>
-                    </div>
-                )}
 
                 {editBatch && (
                     <div className="bg-white/[0.03] border border-blue-500/20 p-6 rounded-2xl space-y-4">
@@ -595,8 +606,10 @@ export default function AdminCertificates() {
                     </div>
                 </div>
 
+                </div>
+
                 {/* ── KAHOOT WINNERS SECTION ─────────────────────────────────────────── */}
-                <div className="pt-6 border-t border-white/[0.06]">
+                <div className={tab === "kahoot" ? "" : "hidden"}>
                     <div className="flex items-center gap-3 mb-6">
                         <div className="w-8 h-8 bg-yellow-500/10 rounded-xl flex items-center justify-center">
                             <Trophy className="w-4 h-4 text-yellow-400" />
@@ -890,9 +903,11 @@ export default function AdminCertificates() {
                         </div>
                     )}
 
-                    {/* ── SPECIAL EVENT / COLLABORATION TEMPLATES ────────────── */}
-                    <TemplateManager onTemplatesChange={setDesigns} />
+                </div>
 
+                {/* ── SPECIAL EVENT / COLLABORATION TEMPLATES ────────────── */}
+                <div className={tab === "designs" ? "" : "hidden"}>
+                    <TemplateManager onTemplatesChange={setDesigns} />
                 </div>
             </div>
 
